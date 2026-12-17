@@ -1,0 +1,72 @@
+name: native
+
+# The native binary of each Linux platform, built in the Mandrel builder image as on a developer machine, started
+# once, and uploaded as an artifact. Called by build.yml, and by release-please.yml with the tag of a release.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  MAVEN_ARGS: --batch-mode --no-transfer-progress
+  MANDREL_IMAGE: quay.io/quarkus/ubi9-quarkus-mandrel-builder-image:25.0.5.1-Final-java25
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-latest
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+    name: native (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build the native image
+        run: |
+          mkdir -p "$HOME/.m2"
+          maven="$(dirname "$(dirname "$(readlink -f "$(command -v mvn)")")")"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/build -e MAVEN_ARGS \
+            -v "$HOME/.m2:/home/build/.m2" -v "$maven:/opt/maven:ro" -v "$PWD:$PWD" -w "$PWD" \
+            --entrypoint /opt/maven/bin/mvn "$MANDREL_IMAGE" \
+            -Pnative package -DskipTests -Dspotless.check.skip=true
+
+      - name: Run the binary
+        run: |
+          binary=cloudeko-supervisor/target/cloudeko-supervisor
+          set +e; "$binary"; code=$?; set -e
+          [ "$code" -eq 2 ] || { echo "Without arguments, the binary exits with $code, not 2."; exit 1; }
+          "$binary" "$RUNNER_TEMP/supervisor" "$RUNNER_TEMP/supervisor.sock" &
+          pid=$!
+          for _ in $(seq 100); do [ -S "$RUNNER_TEMP/supervisor.sock" ] && break; sleep 0.1; done
+          [ -S "$RUNNER_TEMP/supervisor.sock" ] || { echo "The binary did not open its socket."; exit 1; }
+          kill -TERM "$pid"
+          wait "$pid"
+
+      - name: Name the binary
+        run: cp cloudeko-supervisor/target/cloudeko-supervisor "cloudeko-supervisor-${{ matrix.platform }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cloudeko-supervisor-${{ matrix.platform }}
+          path: cloudeko-supervisor-${{ matrix.platform }}
+          if-no-files-found: error

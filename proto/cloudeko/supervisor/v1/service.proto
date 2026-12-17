@@ -1,0 +1,236 @@
+syntax = "proto3";
+
+package cloudeko.supervisor.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "ServiceProto";
+option java_package = "dev.cloudeko.supervisor.api.v1";
+
+// The process service of the supervisor: it runs a program when a caller asks, keeps the output of its process, and
+// reports its exit.
+//
+// A process is a program and every process it starts. The caller names it, such as `web-1/main`, and the supervisor
+// keeps it by that ID: it starts it, stops it, and keeps its exit and its output after it exited, until the caller
+// removes it. The supervisor never starts a process again on its own. Whether a process starts again is the caller's
+// decision, and a start under the ID of an exited process is its next run.
+//
+// The output of a process is its journal: one entry for each line of its stdout and stderr, in the order they came,
+// kept in files of 10 MiB, of which the supervisor keeps 10 and deletes the oldest. The journal goes on across the runs
+// of its process, and every entry has a sequence number, which counts every line the process ever wrote and never goes
+// back.
+//
+// The supervisor opens its socket only once it is ready, so a supervisor that answers is ready. Every program that can
+// connect to its socket can call it. The supervisor never logs, stores or returns the arguments or the environment of
+// a program, as they may hold a password.
+service ProcessService {
+  // Returns the version of the supervisor, and how many processes it keeps.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+
+  // Starts a program, and returns its process once it runs. Fails with `INVALID_ARGUMENT` when the ID is not a process
+  // ID, the program or the working folder is not an absolute path, or a logged stream is unspecified, with `ALREADY_EXISTS` when a process of the ID
+  // runs, with `FAILED_PRECONDITION` when the program cannot be started, with a message that says why, and with
+  // `UNAVAILABLE` once the supervisor stops.
+  rpc StartProcess(StartProcessRequest) returns (Process);
+
+  // Returns a process once it is no longer running, at once when it is not. Fails with `NOT_FOUND` when the supervisor
+  // has no process of that ID.
+  rpc WaitProcess(WaitProcessRequest) returns (Process);
+
+  // Stops a process: asks its program to stop, with `SIGTERM` on Linux and macOS, and kills it and every process it
+  // started once it exited or the timeout passed. Windows has no `SIGTERM`, so there it kills them at once. Returns the
+  // process once every process of it exited, and an exited process as it is. Fails with `INVALID_ARGUMENT` when the
+  // request has no timeout or a negative one, and with `NOT_FOUND` when the supervisor has no process of that ID.
+  rpc StopProcess(StopProcessRequest) returns (Process);
+
+  // Lists every process the supervisor keeps, running or not, sorted by ID.
+  rpc ListProcesses(ListProcessesRequest) returns (ListProcessesResponse);
+
+  // Forgets a process that is not running, and deletes its output. Fails with `NOT_FOUND` when the supervisor has no
+  // process of that ID, and with `FAILED_PRECONDITION` when it runs.
+  rpc RemoveProcess(RemoveProcessRequest) returns (RemoveProcessResponse);
+
+  // Streams the entries of the journal of a process, of the streams the request names, from a start the request gives.
+  // Without `follow`, it ends at the end of what is kept. With it, it goes on with what the process writes, and ends
+  // once the process is no longer running and every entry is sent. It sends at the pace of the caller, and never leaves
+  // out an entry for a slow caller: only the deletion of the oldest file or a broken file does, and a `LogGap` says
+  // which entries.
+  //
+  // Fails with `INVALID_ARGUMENT` when the request names no stream or an unspecified one, or has no start or a negative
+  // one, with `NOT_FOUND` when the supervisor has no process of that ID, and with `OUT_OF_RANGE` when the sequence is
+  // past the last entry.
+  rpc TailLogs(TailLogsRequest) returns (stream TailLogsResponse);
+}
+
+// A request for the status of the supervisor.
+message GetStatusRequest {
+}
+
+// The status of the supervisor.
+message GetStatusResponse {
+  // The version of the supervisor, such as `0.1.0`.
+  string version = 1;
+
+  // The processes that run.
+  int32 running_processes = 2;
+
+  // The processes that no longer run, and that the supervisor keeps until they are removed.
+  int32 exited_processes = 3;
+}
+
+// A program to run.
+message CommandLine {
+  // The absolute path of the program. Required.
+  string program = 1;
+
+  // The arguments after the program.
+  repeated string arguments = 2;
+
+  // The variables the program gets, over those of the supervisor's environment.
+  map<string, string> environment = 3;
+
+  // The absolute path of the folder the program runs in. Required.
+  string working_folder = 4;
+}
+
+// One stream of the output of a process.
+enum LogStream {
+  LOG_STREAM_UNSPECIFIED = 0;
+  LOG_STREAM_STDOUT = 1;
+  LOG_STREAM_STDERR = 2;
+}
+
+// The state of a process.
+enum ProcessState {
+  PROCESS_STATE_UNSPECIFIED = 0;
+
+  // Its program runs.
+  PROCESS_STATE_RUNNING = 1;
+
+  // Its program exited, and `exit_code` says how.
+  PROCESS_STATE_EXITED = 2;
+
+  // The supervisor stopped while the program ran, and killed it when it started again. How it exited is not known.
+  PROCESS_STATE_LOST = 3;
+}
+
+// A process, as the supervisor keeps it.
+message Process {
+  // The ID the caller gave it.
+  string id = 1;
+
+  ProcessState state = 2;
+
+  // The PID of its program, in its last run.
+  int64 pid = 3;
+
+  // When its program started, in its last run.
+  google.protobuf.Timestamp started_at = 4;
+
+  // The exit code of its program, once it exited.
+  optional int32 exit_code = 5;
+
+  // When its program exited, or when the supervisor found it lost.
+  google.protobuf.Timestamp ended_at = 6;
+}
+
+// A program to start as a process.
+message StartProcessRequest {
+  // The ID of the process: names of 1 to 63 letters, digits, `.`, `_` and `-`, each starting with a letter or a digit,
+  // joined by `/`, at most 253 in all. Required.
+  string id = 1;
+
+  // The program. Required.
+  CommandLine command_line = 2;
+
+  // The streams whose lines also go to the supervisor's log, one record for each entry.
+  repeated LogStream logged_streams = 3;
+}
+
+message WaitProcessRequest {
+  string id = 1;
+}
+
+message StopProcessRequest {
+  string id = 1;
+
+  // How long the program may take to stop by itself. Required.
+  google.protobuf.Duration timeout = 2;
+}
+
+message ListProcessesRequest {
+}
+
+message ListProcessesResponse {
+  repeated Process processes = 1;
+}
+
+message RemoveProcessRequest {
+  string id = 1;
+}
+
+message RemoveProcessResponse {
+}
+
+// What to send of one stream of a process.
+message TailLogsRequest {
+  // The process.
+  string id = 1;
+
+  // The streams to send, one or both. Required.
+  repeated LogStream streams = 2;
+
+  // Where the entries start. Required.
+  oneof start {
+    // The last entries of the streams that are kept, as `tail -n` sends the last lines. 0 sends nothing kept, only what
+    // comes.
+    int64 last_lines = 3;
+
+    // The entries after this sequence number: 0 for all that is kept, or the last sequence that a tail that broke got.
+    int64 after_sequence = 4;
+  }
+
+  // Whether it goes on with what the process writes, as `tail -f` does, until the process is no longer running.
+  bool follow = 5;
+}
+
+// One event of a tail.
+message TailLogsResponse {
+  oneof event {
+    LogEntry entry = 1;
+    LogGap gap = 2;
+  }
+}
+
+// One line of the output of a process. A line longer than 16 KiB is cut into entries of 16 KiB.
+message LogEntry {
+  // The number of the entry: 1 for the first line of the process, then one more for each line of either stream.
+  int64 sequence = 1;
+
+  // The stream of the line.
+  LogStream stream = 2;
+
+  // When the supervisor read the line.
+  google.protobuf.Timestamp time = 3;
+
+  // The line as the process wrote it, without its newline.
+  bytes data = 4;
+
+  // Whether the line had no newline: it was cut at 16 KiB, or its stream ended without one.
+  bool partial = 5;
+
+  // How many lines of this stream before this one could not be written, such as when the disk was full.
+  int64 dropped_lines = 6;
+}
+
+// Entries that were deleted before they were sent: the oldest file of the journal was deleted, or a crash broke the
+// end of a file. The tail goes on with the next entry that is kept.
+message LogGap {
+  // The sequence number of the first entry that is missing.
+  int64 first_sequence = 1;
+
+  // The sequence number of the last entry that is missing.
+  int64 last_sequence = 2;
+}
