@@ -53,7 +53,7 @@ final class ProcessOutput {
         LOGGER.log(System.Logger.Level.WARNING, () -> "The " + stream + " of process " + program.pid()
             + " cannot be read.", e);
       }
-      splitter.finish().ifPresent(entry -> write(List.of(entry)));
+      write(splitter.finish());
       context.runOnContext(_ -> copied.complete());
     });
     return copied.future();

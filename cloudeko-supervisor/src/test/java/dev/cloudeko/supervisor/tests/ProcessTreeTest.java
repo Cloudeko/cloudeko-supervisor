@@ -96,7 +96,29 @@ class ProcessTreeTest extends VertxTest {
 
     assertThat(tree.exit().await(TIMEOUT).code()).isZero();
     assertThat(journal.read()).extracting(entry -> entry.getData().toStringUtf8(), LogEntry::getPartial)
-        .containsExactly(tuple("a", false), tuple("", false), tuple("b\r", false));
+        .containsExactly(tuple("a", false), tuple("", false), tuple("b", false));
+  }
+
+  @Test
+  void keepsACarriageReturnThatEndsNoLine() throws TimeoutException, IOException {
+    TestJournal journal = new TestJournal(folder.resolve("journal"));
+
+    ProcessTree tree = start(commandLine(Map.of(), "print", "10%\r50%\r\r\n", ""), List.of(open(journal)));
+
+    assertThat(tree.exit().await(TIMEOUT).code()).isZero();
+    assertThat(journal.read()).extracting(entry -> entry.getData().toStringUtf8(), LogEntry::getPartial)
+        .containsExactly(tuple("10%\r50%\r", false));
+  }
+
+  @Test
+  void keepsACarriageReturnThatEndsTheStream() throws TimeoutException, IOException {
+    TestJournal journal = new TestJournal(folder.resolve("journal"));
+
+    ProcessTree tree = start(commandLine(Map.of(), "print", "a\r", ""), List.of(open(journal)));
+
+    assertThat(tree.exit().await(TIMEOUT).code()).isZero();
+    assertThat(journal.read()).extracting(entry -> entry.getData().toStringUtf8(), LogEntry::getPartial)
+        .containsExactly(tuple("a\r", true));
   }
 
   @Test
@@ -114,8 +136,7 @@ class ProcessTreeTest extends VertxTest {
   void cutsALineLongerThan16KiBIntoPartialEntries() throws TimeoutException, IOException {
     TestJournal journal = new TestJournal(folder.resolve("journal"));
 
-    ProcessTree tree = start(commandLine(Map.of(), "print", "x".repeat(40_000) + "\n", ""), List.of(open(
-        journal)));
+    ProcessTree tree = start(commandLine(Map.of(), "long-line", "40000", "\n"), List.of(open(journal)));
 
     assertThat(tree.exit().await(TIMEOUT).code()).isZero();
     assertThat(journal.read()).extracting(entry -> entry.getData().size(), LogEntry::getPartial).containsExactly(
@@ -126,12 +147,33 @@ class ProcessTreeTest extends VertxTest {
   void keepsALineOfExactly16KiBWhole() throws TimeoutException, IOException {
     TestJournal journal = new TestJournal(folder.resolve("journal"));
 
-    ProcessTree tree = start(commandLine(Map.of(), "print", "x".repeat(16_384) + "\n", ""), List.of(open(
-        journal)));
+    ProcessTree tree = start(commandLine(Map.of(), "long-line", "16384", "\n"), List.of(open(journal)));
 
     assertThat(tree.exit().await(TIMEOUT).code()).isZero();
     assertThat(journal.read()).extracting(entry -> entry.getData().size(), LogEntry::getPartial).containsExactly(
         tuple(16_384, false));
+  }
+
+  @Test
+  void keepsALineOfExactly16KiBBeforeACarriageReturnAndNewlineWhole() throws TimeoutException, IOException {
+    TestJournal journal = new TestJournal(folder.resolve("journal"));
+
+    ProcessTree tree = start(commandLine(Map.of(), "long-line", "16384", "\r\n"), List.of(open(journal)));
+
+    assertThat(tree.exit().await(TIMEOUT).code()).isZero();
+    assertThat(journal.read()).extracting(entry -> entry.getData().size(), LogEntry::getPartial).containsExactly(
+        tuple(16_384, false));
+  }
+
+  @Test
+  void cutsALineOf16KiBAndACarriageReturnThatEndsNoLine() throws TimeoutException, IOException {
+    TestJournal journal = new TestJournal(folder.resolve("journal"));
+
+    ProcessTree tree = start(commandLine(Map.of(), "long-line", "16384", "\rx\n"), List.of(open(journal)));
+
+    assertThat(tree.exit().await(TIMEOUT).code()).isZero();
+    assertThat(journal.read()).extracting(entry -> entry.getData().toStringUtf8().length(), LogEntry::getPartial)
+        .containsExactly(tuple(16_384, true), tuple(2, false));
   }
 
   @Test

@@ -38,6 +38,7 @@ public final class TestPrograms {
         }
         System.out.println(Path.of("").toAbsolutePath());
       }
+      case "long-line" -> System.out.print("x".repeat(Integer.parseInt(arguments[1])) + arguments[2]);
       case "count" -> {
         for (int i = 1; i <= Integer.parseInt(arguments[1]); i++) {
           System.out.println("line " + i);

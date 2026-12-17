@@ -220,7 +220,8 @@ message LogEntry {
   // When the supervisor read the line.
   google.protobuf.Timestamp time = 3;
 
-  // The line as the process wrote it, without its newline.
+  // The line as the process wrote it, without its newline: `\n`, or `\r\n`, on every platform. A `\r` that no `\n`
+  // follows ends no line, and stays in it.
   bytes data = 4;
 
   // Whether the line had no newline: it was cut at 16 KiB, or its stream ended without one.
