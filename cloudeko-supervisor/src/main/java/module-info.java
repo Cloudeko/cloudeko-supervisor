@@ -4,6 +4,7 @@ module dev.cloudeko.supervisor {
   requires io.vertx.grpc.common;
   requires io.vertx.grpc.server;
   requires jdk.unsupported;
+  requires org.snakeyaml.engine;
 
   exports dev.cloudeko.supervisor;
   exports dev.cloudeko.supervisor.logging.impl to dev.cloudeko.supervisor.tests;

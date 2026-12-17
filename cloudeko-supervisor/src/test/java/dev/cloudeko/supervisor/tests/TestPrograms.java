@@ -3,6 +3,7 @@ package dev.cloudeko.supervisor.tests;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import sun.misc.Signal;
@@ -55,6 +56,18 @@ public final class TestPrograms {
         }
       }
       case "sleep" -> sleep();
+      case "record-stop" -> {
+        Signal.handle(new Signal("TERM"), _ -> {
+          try {
+            Files.writeString(Path.of(arguments[1]), arguments[2] + "\n", StandardOpenOption.CREATE,
+                StandardOpenOption.APPEND);
+          } catch (IOException e) {
+            Runtime.getRuntime().halt(1);
+          }
+          Runtime.getRuntime().halt(0);
+        });
+        sleep();
+      }
       case "ignore-term" -> {
         Signal.handle(new Signal("TERM"), _ -> {
         });

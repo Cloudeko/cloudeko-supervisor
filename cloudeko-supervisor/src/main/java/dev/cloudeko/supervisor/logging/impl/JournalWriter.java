@@ -92,7 +92,7 @@ public final class JournalWriter implements LogSink {
     Set<LogStream> streams = new HashSet<>();
     long sequence = nextSequence;
     for (LogEntry entry : entries) {
-      records.appendBuffer(JournalRecord.create(entry.toBuilder().setSequence(sequence++).setDroppedLines(streams.add(
+      records.appendBuffer(new JournalRecord(entry.toBuilder().setSequence(sequence++).setDroppedLines(streams.add(
           entry.getStream()) ? droppedByStream.getOrDefault(entry.getStream(), 0L) : 0).build()).toBuffer());
     }
     long last = sequence - 1;

@@ -50,6 +50,7 @@
 
     <vertx.version>5.2.1</vertx.version>
     <protobuf.version>4.37.0</protobuf.version>
+    <snakeyaml-engine.version>3.2</snakeyaml-engine.version>
     <protobuf-maven-plugin.version>5.1.13</protobuf-maven-plugin.version>
     <native-maven-plugin.version>1.1.21</native-maven-plugin.version>
     <templating-maven-plugin.version>3.2.1</templating-maven-plugin.version>
@@ -69,6 +70,11 @@
         <groupId>com.google.protobuf</groupId>
         <artifactId>protobuf-java</artifactId>
         <version>${protobuf.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.snakeyaml</groupId>
+        <artifactId>snakeyaml-engine</artifactId>
+        <version>${snakeyaml-engine.version}</version>
       </dependency>
       <dependency>
         <groupId>io.vertx</groupId>

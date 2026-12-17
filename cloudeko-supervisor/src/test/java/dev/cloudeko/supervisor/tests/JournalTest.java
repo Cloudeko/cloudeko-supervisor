@@ -206,7 +206,7 @@ class JournalTest extends VertxTest {
     @Test
     void cutsATornRecordAtTheEndOfItsLastFile() throws TimeoutException, IOException {
       write(open(), "a", "b");
-      byte[] record = JournalRecord.create(journal.entry(3, STDOUT, "c")).toBuffer().getBytes();
+      byte[] record = new JournalRecord(journal.entry(3, STDOUT, "c")).toBuffer().getBytes();
       journal.append(1, Arrays.copyOf(record, 5));
 
       write(open(), "c");
@@ -336,6 +336,6 @@ class JournalTest extends VertxTest {
   }
 
   private int recordSize() {
-    return JournalRecord.create(journal.entry(1, STDOUT, "a")).toBuffer().length();
+    return new JournalRecord(journal.entry(1, STDOUT, "a")).toBuffer().length();
   }
 }

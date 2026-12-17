@@ -55,10 +55,14 @@ jobs:
           binary=cloudeko-supervisor/target/cloudeko-supervisor
           set +e; "$binary"; code=$?; set -e
           [ "$code" -eq 2 ] || { echo "Without arguments, the binary exits with $code, not 2."; exit 1; }
-          "$binary" "$RUNNER_TEMP/supervisor" "$RUNNER_TEMP/supervisor.sock" &
+          printf 'probe:\n  program: /bin/sh\n  arguments: [-c, "echo started > %s/probe; exec sleep 1000"]\n' \
+            "$RUNNER_TEMP" > "$RUNNER_TEMP/services.yaml"
+          "$binary" "$RUNNER_TEMP/services.yaml" "$RUNNER_TEMP/supervisor" "$RUNNER_TEMP/supervisor.sock" &
           pid=$!
           for _ in $(seq 100); do [ -S "$RUNNER_TEMP/supervisor.sock" ] && break; sleep 0.1; done
           [ -S "$RUNNER_TEMP/supervisor.sock" ] || { echo "The binary did not open its socket."; exit 1; }
+          for _ in $(seq 100); do [ -s "$RUNNER_TEMP/probe" ] && break; sleep 0.1; done
+          [ -s "$RUNNER_TEMP/probe" ] || { echo "The binary did not start its service."; exit 1; }
           kill -TERM "$pid"
           wait "$pid"
 

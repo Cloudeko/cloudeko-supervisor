@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,6 +33,7 @@ abstract class SupervisorTest extends VertxTest {
   @TempDir
   protected Path folder;
 
+  protected Path servicesFile;
   protected Path dataDirectory;
   protected Path socket;
 
@@ -42,14 +44,15 @@ abstract class SupervisorTest extends VertxTest {
   }
 
   @BeforeEach
-  void createClient() {
+  void createClient() throws IOException {
+    servicesFile = Files.writeString(folder.resolve("services.yaml"), "{}\n");
     dataDirectory = folder.resolve("supervisor");
     socket = folder.resolve("supervisor.sock");
     client = GrpcClient.client(vertx);
   }
 
   protected void start() throws TimeoutException {
-    deploymentId = vertx.deployVerticle(Supervisor.create(dataDirectory, socket)).await(TIMEOUT);
+    deploymentId = vertx.deployVerticle(Supervisor.create(servicesFile, dataDirectory, socket)).await(TIMEOUT);
   }
 
   protected void stop() throws TimeoutException {
@@ -124,6 +127,13 @@ abstract class SupervisorTest extends VertxTest {
   protected CommandLine commandLine(String... arguments) {
     return CommandLine.newBuilder().setProgram(TestPrograms.getJava().toString())
         .addAllArguments(TestPrograms.getArguments(arguments)).setWorkingFolder(folder.toString()).build();
+  }
+
+  protected String service(String name, Path program, String... arguments) {
+    return name + ":\n  program: '" + program.toString().replace("'", "''") + "'\n  arguments: [" + TestPrograms
+        .getArguments(arguments).stream().map(argument -> "'" + argument.replace("'", "''") + "'").collect(Collectors
+            .joining(", "))
+        + "]\n";
   }
 
   protected Process startProcess(String id, String... arguments) throws TimeoutException {

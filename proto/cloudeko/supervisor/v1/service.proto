@@ -9,13 +9,17 @@ option java_multiple_files = true;
 option java_outer_classname = "ServiceProto";
 option java_package = "dev.cloudeko.supervisor.api.v1";
 
-// The process service of the supervisor: it runs a program when a caller asks, keeps the output of its process, and
-// reports its exit.
+// The process service of the supervisor: it runs its services, and a program when a caller asks, keeps the output of
+// each process, and reports its exit.
 //
 // A process is a program and every process it starts. The caller names it, such as `web-1/main`, and the supervisor
 // keeps it by that ID: it starts it, stops it, and keeps its exit and its output after it exited, until the caller
-// removes it. The supervisor never starts a process again on its own. Whether a process starts again is the caller's
-// decision, and a start under the ID of an exited process is its next run.
+// removes it. The supervisor never starts the process of a caller again on its own. Whether it starts again is the
+// caller's decision, and a start under the ID of an exited process is its next run.
+//
+// A service is a process that the services file of the supervisor names, whose ID is its name. The supervisor starts
+// it when it starts, and starts it again each time it exits. A caller lists it, waits for it and tails its logs as any
+// process, but cannot start, stop or remove it.
 //
 // The output of a process is its journal: one entry for each line of its stdout and stderr, in the order they came,
 // kept in files of 10 MiB, of which the supervisor keeps 10 and deletes the oldest. The journal goes on across the runs
@@ -30,9 +34,9 @@ service ProcessService {
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
 
   // Starts a program, and returns its process once it runs. Fails with `INVALID_ARGUMENT` when the ID is not a process
-  // ID, the program or the working folder is not an absolute path, or a logged stream is unspecified, with `ALREADY_EXISTS` when a process of the ID
-  // runs, with `FAILED_PRECONDITION` when the program cannot be started, with a message that says why, and with
-  // `UNAVAILABLE` once the supervisor stops.
+  // ID, the program or the working folder is not an absolute path, or a logged stream is unspecified, with
+  // `ALREADY_EXISTS` when a process of the ID runs or is a service, with `FAILED_PRECONDITION` when the program cannot
+  // be started, with a message that says why, and with `UNAVAILABLE` once the supervisor stops.
   rpc StartProcess(StartProcessRequest) returns (Process);
 
   // Returns a process once it is no longer running, at once when it is not. Fails with `NOT_FOUND` when the supervisor
@@ -42,14 +46,15 @@ service ProcessService {
   // Stops a process: asks its program to stop, with `SIGTERM` on Linux and macOS, and kills it and every process it
   // started once it exited or the timeout passed. Windows has no `SIGTERM`, so there it kills them at once. Returns the
   // process once every process of it exited, and an exited process as it is. Fails with `INVALID_ARGUMENT` when the
-  // request has no timeout or a negative one, and with `NOT_FOUND` when the supervisor has no process of that ID.
+  // request has no timeout or a negative one, with `NOT_FOUND` when the supervisor has no process of that ID, and with
+  // `FAILED_PRECONDITION` when the process is a service.
   rpc StopProcess(StopProcessRequest) returns (Process);
 
   // Lists every process the supervisor keeps, running or not, sorted by ID.
   rpc ListProcesses(ListProcessesRequest) returns (ListProcessesResponse);
 
   // Forgets a process that is not running, and deletes its output. Fails with `NOT_FOUND` when the supervisor has no
-  // process of that ID, and with `FAILED_PRECONDITION` when it runs.
+  // process of that ID, and with `FAILED_PRECONDITION` when it runs or is a service.
   rpc RemoveProcess(RemoveProcessRequest) returns (RemoveProcessResponse);
 
   // Streams the entries of the journal of a process, of the streams the request names, from a start the request gives.
@@ -118,7 +123,7 @@ enum ProcessState {
 
 // A process, as the supervisor keeps it.
 message Process {
-  // The ID the caller gave it.
+  // The ID the caller gave it, or the name of its service.
   string id = 1;
 
   ProcessState state = 2;

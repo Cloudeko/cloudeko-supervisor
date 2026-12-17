@@ -15,7 +15,9 @@ import java.util.List;
 
 /**
  * Every process the supervisor keeps, by its ID: the tree of each that runs, and the record and the output of each,
- * in a folder of its own in {@code processes/}. It never starts a process again on its own.
+ * in a folder of its own in {@code processes/}. A process is a service's or a caller's. It runs the process of each
+ * service, whose ID is the name of the service, and starts it again each time it exits. It never starts the process of
+ * a caller again on its own.
  *
  * <p>
  * A failure that the caller made is an {@link IllegalArgumentException}, and a process in the wrong state or with
@@ -27,10 +29,12 @@ public interface ProcessStore {
   /**
    * @param vertx the Vert.x instance
    * @param folder the folder of the processes, {@code processes/} of the data folder
+   * @param services the request that starts the process of each service, in the order they start, as
+   * {@link ServicesFile#read} returns them
    * @return the store, empty until {@link #load()}
    */
-  static ProcessStore create(Vertx vertx, Path folder) {
-    return new ProcessStoreImpl(vertx, folder);
+  static ProcessStore create(Vertx vertx, Path folder, List<StartProcessRequest> services) {
+    return new ProcessStoreImpl(vertx, folder, services);
   }
 
   /**
@@ -38,15 +42,25 @@ public interface ProcessStore {
    * ran when the supervisor stopped without stopping it: it stops what still runs of it at once, and keeps it as
    * {@code LOST}. It deletes a folder without a record, which a start that the stop cut off leaves.
    *
-   * @return done once every process is read, or a failure naming a record that cannot be read
+   * @return done once every process is read, or a failure naming a record that cannot be read, or an
+   * {@link IllegalArgumentException} naming a service whose name is not a process ID, before it reads any
    */
   Future<Void> load();
+
+  /**
+   * Starts the process of each service, in order, without waiting for one to be ready before the next. A service
+   * whose process cannot start is tried again, as one that exits is.
+   *
+   * @return done once each process runs or failed to start, never a failure
+   */
+  Future<Void> startServices();
 
   /**
    * Starts the program of a request, as the process of its ID, and writes its record before it returns it. The next
    * run of a process that does not run appends to its output.
    *
-   * @return the process, {@code RUNNING}, or {@code UNAVAILABLE} once the store closes
+   * @return the process, {@code RUNNING}, {@code ALREADY_EXISTS} when the process runs or is a service, or
+   * {@code UNAVAILABLE} once the store closes
    */
   Future<Process> start(StartProcessRequest request);
 
@@ -58,8 +72,8 @@ public interface ProcessStore {
   /**
    * Stops a process that runs, as {@link ProcessTree#stop(Duration)} does, with the timeout of the request.
    *
-   * @return the process once it no longer runs, or an {@link IllegalArgumentException} when the request has no
-   * timeout or a negative one
+   * @return the process once it no longer runs, an {@link IllegalArgumentException} when the request has no
+   * timeout or a negative one, or {@code FAILED_PRECONDITION} when the process is a service
    */
   Future<Process> stop(StopProcessRequest request);
 
@@ -71,7 +85,7 @@ public interface ProcessStore {
   /**
    * Forgets a process that does not run, and deletes its folder.
    *
-   * @return done once its folder is deleted
+   * @return done once its folder is deleted, or {@code FAILED_PRECONDITION} when it runs or is a service
    */
   Future<Void> remove(String id);
 
@@ -84,7 +98,8 @@ public interface ProcessStore {
   Future<ReadStream<TailLogsResponse>> tail(TailLogsRequest request);
 
   /**
-   * Refuses every start from now on, waits for the starts that began, and stops every process that runs.
+   * Refuses every start from now on, starts no service again, waits for the starts that began, and stops every
+   * process that runs: those of callers first, then each service, in the reverse of their order.
    *
    * @return done once no process runs
    */

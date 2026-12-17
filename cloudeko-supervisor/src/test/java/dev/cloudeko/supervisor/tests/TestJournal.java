@@ -31,7 +31,7 @@ record TestJournal(Path folder) {
     Files.createDirectories(folder);
     append(firstSequence, new byte[0]);
     for (LogEntry entry : entries) {
-      append(firstSequence, JournalRecord.create(entry).toBuffer().getBytes());
+      append(firstSequence, new JournalRecord(entry).toBuffer().getBytes());
     }
   }
 

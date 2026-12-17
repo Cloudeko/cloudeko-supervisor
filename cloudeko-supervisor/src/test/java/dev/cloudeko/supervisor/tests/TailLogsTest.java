@@ -249,7 +249,7 @@ class TailLogsTest extends SupervisorTest {
     void endsAtAHalfWrittenRecordAtTheEndOfTheLastFile() throws TimeoutException, IOException {
       TestJournal journal = writeProcess(EXITED);
       journal.write(1, journal.entry(1, STDOUT, "a"), journal.entry(2, STDOUT, "b"));
-      journal.append(1, Arrays.copyOf(JournalRecord.create(journal.entry(3, STDOUT, "c")).toBuffer().getBytes(), 10));
+      journal.append(1, Arrays.copyOf(new JournalRecord(journal.entry(3, STDOUT, "c")).toBuffer().getBytes(), 10));
       start();
 
       Answer<TailLogsResponse> answer = call(ProcessServiceGrpcClient.TailLogs, request(STDOUT).setAfterSequence(0)
@@ -264,10 +264,10 @@ class TailLogsTest extends SupervisorTest {
     void endsAFileAtARecordWithAWrongChecksum() throws TimeoutException, IOException {
       TestJournal journal = writeProcess(EXITED);
       journal.write(1, journal.entry(1, STDOUT, "a"));
-      byte[] record = JournalRecord.create(journal.entry(2, STDOUT, "b")).toBuffer().getBytes();
+      byte[] record = new JournalRecord(journal.entry(2, STDOUT, "b")).toBuffer().getBytes();
       record[4] ^= 1;
       journal.append(1, record);
-      journal.append(1, JournalRecord.create(journal.entry(3, STDOUT, "c")).toBuffer().getBytes());
+      journal.append(1, new JournalRecord(journal.entry(3, STDOUT, "c")).toBuffer().getBytes());
       journal.write(4, journal.entry(4, STDOUT, "d"));
       start();
 

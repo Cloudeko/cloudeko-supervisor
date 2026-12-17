@@ -9,7 +9,7 @@ import java.util.zip.CRC32C;
 /**
  * The record of an entry in a {@link JournalSegment}: the length of the entry in 4 bytes, the CRC-32C of the entry in
  * 4 bytes, and the entry. A record whose length is not from 1 byte to 1 MiB, whose checksum is wrong, or whose entry
- * cannot be parsed ends what can be read of its segment.
+ * cannot be parsed ends what can be read of its segment. A record made from an entry has the entry's CRC-32C.
  *
  * @param checksum the CRC-32C of the entry
  * @param data the entry
@@ -19,15 +19,11 @@ public record JournalRecord(int checksum, Buffer data) {
   static final int HEADER_SIZE = 8;
   static final int MAX_ENTRY_SIZE = 1 << 20;
 
-  /**
-   * @param entry an entry
-   * @return the record of the entry
-   */
-  public static JournalRecord create(LogEntry entry) {
+  public JournalRecord(LogEntry entry) {
     byte[] bytes = entry.toByteArray();
-    CRC32C checksum = new CRC32C();
-    checksum.update(bytes);
-    return new JournalRecord((int) checksum.getValue(), Buffer.buffer(bytes));
+    CRC32C crc = new CRC32C();
+    crc.update(bytes);
+    this((int) crc.getValue(), Buffer.buffer(bytes));
   }
 
   /**
