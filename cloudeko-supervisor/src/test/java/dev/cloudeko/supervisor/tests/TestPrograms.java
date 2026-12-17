@@ -69,8 +69,7 @@ public final class TestPrograms {
         sleep();
       }
       case "ignore-term" -> {
-        Signal.handle(new Signal("TERM"), _ -> {
-        });
+        Signal.handle(new Signal("TERM"), _ -> System.out.println("term"));
         sleep();
       }
       case "start-child" -> {

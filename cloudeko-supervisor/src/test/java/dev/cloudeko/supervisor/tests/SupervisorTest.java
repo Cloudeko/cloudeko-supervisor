@@ -8,6 +8,7 @@ import dev.cloudeko.supervisor.api.v1.Process;
 import dev.cloudeko.supervisor.api.v1.ProcessServiceGrpcClient;
 import dev.cloudeko.supervisor.api.v1.StartProcessRequest;
 import dev.cloudeko.supervisor.api.v1.WaitProcessRequest;
+import io.vertx.core.Context;
 import io.vertx.core.Future;
 import io.vertx.core.Promise;
 import io.vertx.core.net.SocketAddress;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,6 +41,7 @@ abstract class SupervisorTest extends VertxTest {
 
   private String deploymentId;
   private GrpcClient client;
+  private Context context;
 
   record Answer<T>(GrpcStatus status, String message, List<T> messages) {
   }
@@ -49,6 +52,7 @@ abstract class SupervisorTest extends VertxTest {
     dataDirectory = folder.resolve("supervisor");
     socket = folder.resolve("supervisor.sock");
     client = GrpcClient.client(vertx);
+    context = vertx.getOrCreateContext();
   }
 
   protected void start() throws TimeoutException {
@@ -69,27 +73,34 @@ abstract class SupervisorTest extends VertxTest {
   }
 
   protected <Req, Resp> Answer<Resp> call(ServiceMethod<Resp, Req> method, Req request) throws TimeoutException {
-    return client.request(SocketAddress.domainSocketAddress(socket.toString()), method)
+    return onContext(() -> client.request(SocketAddress.domainSocketAddress(socket.toString()), method)
         .compose(call -> call.send(request))
-        .compose(this::answer)
+        .compose(this::answer))
         .await(TIMEOUT);
   }
 
   protected <Req, Resp> GrpcClientRequest<Req, Resp> callPaused(ServiceMethod<Resp, Req> method, Req request)
       throws TimeoutException {
-    return client.request(SocketAddress.domainSocketAddress(socket.toString()), method)
+    return onContext(() -> client.request(SocketAddress.domainSocketAddress(socket.toString()), method)
         .compose(call -> call.send(request).map(response -> {
           response.pause();
           return call;
-        }))
+        })))
         .await(TIMEOUT);
   }
 
   protected <Resp> Answer<Resp> resume(GrpcClientRequest<?, Resp> call) throws TimeoutException {
-    GrpcClientResponse<?, Resp> response = call.response().await(TIMEOUT);
-    Future<Answer<Resp>> answer = answer(response);
-    response.resume();
-    return answer.await(TIMEOUT);
+    return onContext(() -> call.response().compose(response -> {
+      Future<Answer<Resp>> answer = answer(response);
+      response.resume();
+      return answer;
+    })).await(TIMEOUT);
+  }
+
+  private <T> Future<T> onContext(Supplier<Future<T>> call) {
+    Promise<T> result = Promise.promise();
+    context.runOnContext(_ -> call.get().onComplete(result));
+    return result.future();
   }
 
   private <Resp> Future<Answer<Resp>> answer(GrpcClientResponse<?, Resp> response) {
@@ -113,14 +124,14 @@ abstract class SupervisorTest extends VertxTest {
       throws TimeoutException {
     Promise<List<Resp>> found = Promise.promise();
     List<Resp> messages = new ArrayList<>();
-    client.request(SocketAddress.domainSocketAddress(socket.toString()), method)
+    context.runOnContext(_ -> client.request(SocketAddress.domainSocketAddress(socket.toString()), method)
         .compose(call -> call.send(request).onSuccess(response -> response.handler(message -> {
           messages.add(message);
           if (condition.test(message) && found.tryComplete(List.copyOf(messages))) {
             call.cancel();
           }
         })))
-        .onFailure(found::tryFail);
+        .onFailure(found::tryFail));
     return found.future().await(TIMEOUT);
   }
 

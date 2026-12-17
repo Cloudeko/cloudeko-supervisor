@@ -335,10 +335,12 @@ class ProcessServiceTest extends SupervisorTest {
 
     @Test
     @DisabledOnOs(OS.WINDOWS)
-    void refusesAStartOnceTheSupervisorStops() throws TimeoutException, IOException {
+    void refusesAStartOnceTheSupervisorStops() throws TimeoutException, IOException, InterruptedException {
       start();
       Process stubborn = startProcess("web-1/main", "ignore-term");
+      awaitStdout("web-1/main", "started");
       Future<Void> stopped = beginStop();
+      awaitStdout("web-1/main", "term");
 
       Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder().setId(
           "web-2/main").setCommandLine(commandLine("sleep")).build());
@@ -511,6 +513,14 @@ class ProcessServiceTest extends SupervisorTest {
         LogStream.LOG_STREAM_STDOUT).setAfterSequence(0).build()).messages().stream().map(message -> message
             .getEntry().getData().toStringUtf8())
         .toList();
+  }
+
+  private void awaitStdout(String id, String line) throws TimeoutException, InterruptedException {
+    Instant deadline = Instant.now().plus(TIMEOUT);
+    while (!readStdout(id).contains(line)) {
+      assertThat(Instant.now()).as("line '" + line + "' of '" + id + "' by " + deadline).isBefore(deadline);
+      Thread.sleep(10);
+    }
   }
 
   private String awaitFile(Path file) throws IOException, InterruptedException {
