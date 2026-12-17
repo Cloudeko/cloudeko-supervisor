@@ -74,12 +74,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: cloudeko-supervisor-linux-*
+          pattern: cloudeko-supervisor-*
           merge-multiple: true
 
       - name: Attach the binaries to the release
         run: >-
           gh release upload "${{ needs.release-please.outputs.tag_name }}"
-          cloudeko-supervisor-linux-x64 cloudeko-supervisor-linux-arm64 --clobber --repo "${{ github.repository }}"
+          cloudeko-supervisor-linux-x64 cloudeko-supervisor-linux-arm64 cloudeko-supervisor-windows-x64.exe
+          cloudeko-supervisor-macos-arm64 --clobber --repo "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

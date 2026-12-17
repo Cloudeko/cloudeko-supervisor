@@ -1,7 +1,9 @@
 name: native
 
-# The native binary of each Linux platform, built in the Mandrel builder image as on a developer machine, started
-# once, and uploaded as an artifact. Called by build.yml, and by release-please.yml with the tag of a release.
+# The native binary of each platform the distribution ships for, started once, and uploaded as an artifact. A native
+# image builds only on the platform it runs on: on Linux in the Mandrel builder image, as on a developer machine, and on
+# Windows and macOS with Mandrel on the runner. Called by build.yml, and by release-please.yml with the tag of a
+# release.
 on:
   workflow_call:
     inputs:
@@ -27,21 +29,31 @@ jobs:
             runner: ubuntu-latest
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
+          - platform: windows-x64
+            runner: windows-latest
+            extension: .exe
+          - platform: macos-arm64
+            runner: macos-latest
     name: native (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
 
       - uses: actions/setup-java@v6
+        if: runner.os == 'Linux'
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
 
-      - name: Build the native image
+      - name: Build the native image in the Mandrel builder image
+        if: runner.os == 'Linux'
         run: |
           mkdir -p "$HOME/.m2"
           maven="$(dirname "$(dirname "$(readlink -f "$(command -v mvn)")")")"
@@ -50,27 +62,59 @@ jobs:
             --entrypoint /opt/maven/bin/mvn "$MANDREL_IMAGE" \
             -Pnative package -DskipTests -Dspotless.check.skip=true
 
+      # For a given version setup-graalvm downloads mandrel-java25-darwin-aarch64, but Mandrel names its macOS archive
+      # mandrel-java25-macos-aarch64. Only the lookup of the latest release uses that name.
+      - uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
+        if: runner.os != 'Linux'
+        with:
+          distribution: mandrel
+          java-version: '25'
+          version: ${{ runner.os == 'macOS' && 'latest' || '25.0.5.1-Final' }}
+          cache: maven
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the native image with Mandrel
+        if: runner.os != 'Linux'
+        run: mvn -Pnative package -DskipTests -Dspotless.check.skip=true
+
+      # Windows has no SIGTERM, so there the binary is killed, and its exit code is not checked.
       - name: Run the binary
         run: |
-          binary=cloudeko-supervisor/target/cloudeko-supervisor
+          binary=cloudeko-supervisor/target/cloudeko-supervisor${{ matrix.extension }}
           set +e; "$binary"; code=$?; set -e
           [ "$code" -eq 2 ] || { echo "Without arguments, the binary exits with $code, not 2."; exit 1; }
-          printf 'probe:\n  program: /bin/sh\n  arguments: [-c, "echo started > %s/probe; exec sleep 1000"]\n' \
-            "$RUNNER_TEMP" > "$RUNNER_TEMP/services.yaml"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cat > "$RUNNER_TEMP/services.yaml" <<EOF
+          probe:
+            program: 'C:\Windows\System32\cmd.exe'
+            arguments: ['/c', 'echo started> $RUNNER_TEMP\probe']
+          EOF
+          else
+            cat > "$RUNNER_TEMP/services.yaml" <<EOF
+          probe:
+            program: /bin/sh
+            arguments: [-c, 'echo started > $RUNNER_TEMP/probe; exec sleep 1000']
+          EOF
+          fi
           "$binary" "$RUNNER_TEMP/services.yaml" "$RUNNER_TEMP/supervisor" "$RUNNER_TEMP/supervisor.sock" &
           pid=$!
-          for _ in $(seq 100); do [ -S "$RUNNER_TEMP/supervisor.sock" ] && break; sleep 0.1; done
-          [ -S "$RUNNER_TEMP/supervisor.sock" ] || { echo "The binary did not open its socket."; exit 1; }
+          for _ in $(seq 100); do [ -e "$RUNNER_TEMP/supervisor.sock" ] && break; sleep 0.1; done
+          [ -e "$RUNNER_TEMP/supervisor.sock" ] || { echo "The binary did not open its socket."; exit 1; }
           for _ in $(seq 100); do [ -s "$RUNNER_TEMP/probe" ] && break; sleep 0.1; done
           [ -s "$RUNNER_TEMP/probe" ] || { echo "The binary did not start its service."; exit 1; }
-          kill -TERM "$pid"
-          wait "$pid"
+          if [ "$RUNNER_OS" = Windows ]; then
+            kill -KILL "$pid"
+            wait "$pid" || true
+          else
+            kill -TERM "$pid"
+            wait "$pid"
+          fi
 
       - name: Name the binary
-        run: cp cloudeko-supervisor/target/cloudeko-supervisor "cloudeko-supervisor-${{ matrix.platform }}"
+        run: cp "cloudeko-supervisor/target/cloudeko-supervisor${{ matrix.extension }}" "cloudeko-supervisor-${{ matrix.platform }}${{ matrix.extension }}"
 
       - uses: actions/upload-artifact@v7
         with:
           name: cloudeko-supervisor-${{ matrix.platform }}
-          path: cloudeko-supervisor-${{ matrix.platform }}
+          path: cloudeko-supervisor-${{ matrix.platform }}${{ matrix.extension }}
           if-no-files-found: error

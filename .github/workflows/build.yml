@@ -17,15 +17,18 @@ env:
   MAVEN_ARGS: --batch-mode --no-transfer-progress
 
 jobs:
-  # The service serves on a Unix domain socket, and its tests are measured on Linux only.
+  # The tests of the service on each platform the distribution ships for.
   jvm-tests:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ ubuntu-latest, ubuntu-24.04-arm ]
+        runner: [ ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest ]
     name: jvm-tests (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: read
       checks: write
@@ -56,8 +59,8 @@ jobs:
           name: test-reports-${{ matrix.runner }}
           path: '**/target/surefire-reports/**'
 
+  # The native binaries build beside the tests, so a test that fails on one platform hides no native build.
   native:
-    needs: jvm-tests
     uses: ./.github/workflows/native.yml
     permissions:
       contents: read
