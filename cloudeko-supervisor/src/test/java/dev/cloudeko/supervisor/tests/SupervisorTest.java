@@ -48,6 +48,7 @@ abstract class SupervisorTest extends VertxTest {
 
   @BeforeEach
   void createClient() throws IOException {
+    folder = folder.toRealPath();
     servicesFile = Files.writeString(folder.resolve("services.yaml"), "{}\n");
     dataDirectory = folder.resolve("supervisor");
     socket = folder.resolve("supervisor.sock");

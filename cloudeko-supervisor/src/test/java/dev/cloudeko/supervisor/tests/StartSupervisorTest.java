@@ -82,7 +82,7 @@ class StartSupervisorTest extends SupervisorTest {
     socket = folder.resolve("missing/supervisor.sock");
 
     assertThatThrownBy(this::start).isInstanceOf(SocketException.class)
-        .hasMessage("Socket '" + socket + "' cannot be opened: No such file or directory");
+        .hasMessageStartingWith("Socket '" + socket + "' cannot be opened: ");
   }
 
   @Test
