@@ -30,20 +30,20 @@ public final class ProcessTreeImpl implements ProcessTree {
   }
 
   /**
-   * Starts a program, as {@link ProcessTree#create} does.
+   * Starts a program, as {@link ProcessTree#create} does. Starting it and reading its start time block, so both run
+   * on a worker thread, one right after the other.
    *
    * @return the tree once its program runs, or a failure when the program cannot be started
    */
   public static Future<ProcessTree> create(Vertx vertx, CommandLine commandLine, List<LogSink> sinks) {
     Context context = vertx.getOrCreateContext();
-    return vertx.<Process> executeBlocking(() -> {
+    return vertx.executeBlocking(() -> {
       List<String> command = new ArrayList<>();
       command.add(commandLine.getProgram());
       command.addAll(commandLine.getArgumentsList());
       ProcessBuilder builder = new ProcessBuilder(command).directory(new File(commandLine.getWorkingFolder()));
       builder.environment().putAll(commandLine.getEnvironmentMap());
-      return builder.start();
-    }).map(program -> {
+      Process program = builder.start();
       ProcessTreeHandle handle = new ProcessTreeHandle(program.toHandle());
       Future<Void> copied = new ProcessOutput(context, sinks).copy(program);
       Future<ProcessExit> exit = Future.fromCompletionStage(program.onExit(), context)
