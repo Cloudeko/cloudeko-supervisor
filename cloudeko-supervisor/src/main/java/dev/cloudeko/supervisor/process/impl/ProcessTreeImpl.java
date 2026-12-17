@@ -44,7 +44,7 @@ public final class ProcessTreeImpl implements ProcessTree {
       builder.environment().putAll(commandLine.getEnvironmentMap());
       return builder.start();
     }).map(program -> {
-      ProcessTreeHandle handle = ProcessTreeHandle.create(program.toHandle());
+      ProcessTreeHandle handle = new ProcessTreeHandle(program.toHandle());
       Future<Void> copied = new ProcessOutput(context, sinks).copy(program);
       Future<ProcessExit> exit = Future.fromCompletionStage(program.onExit(), context)
           .map(exited -> new ProcessExit(exited.exitValue(), Instant.now()))

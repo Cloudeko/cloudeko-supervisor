@@ -63,6 +63,21 @@ class ProcessServiceTest extends SupervisorTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void startsAProgramThatExitsAtOnce() throws TimeoutException {
+      start();
+
+      for (int i = 0; i < 20; i++) {
+        callForMessage(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder().setId("quick-" + i)
+            .setCommandLine(CommandLine.newBuilder().setProgram("/bin/sh").addAllArguments(List.of("-c", "exit 4"))
+                .setWorkingFolder(folder.toString()))
+            .build());
+
+        assertThat(awaitEnd("quick-" + i).getExitCode()).isEqualTo(4);
+      }
+    }
+
+    @Test
     void startsAProcessThatExitedAgain() throws TimeoutException {
       start();
       startProcess("web-1/main", "exit", "3");

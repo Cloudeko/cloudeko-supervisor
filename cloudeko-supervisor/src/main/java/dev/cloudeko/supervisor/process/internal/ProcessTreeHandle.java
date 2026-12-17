@@ -16,6 +16,10 @@ import java.util.stream.Stream;
  * What finds a started program again, also after the supervisor stopped: its PID and the time it started. The PID alone is
  * not enough, since the system gives it to another process once the program exited.
  *
+ * <p>
+ * A handle read from a program that already exited has no start time left to read: it has the time it was read
+ * instead, which no process started at, so it finds nothing.
+ *
  * @param pid the program's PID
  * @param startTime when the program started, as {@link ProcessHandle.Info#startInstant()} has it
  */
@@ -25,16 +29,8 @@ public record ProcessTreeHandle(long pid, Instant startTime) {
     Objects.requireNonNull(startTime, "startTime");
   }
 
-  /**
-   * Reads the handle of a running process.
-   *
-   * @param process the process
-   * @return its handle
-   * @throws IllegalStateException when the system does not tell when the process started
-   */
-  public static ProcessTreeHandle create(ProcessHandle process) {
-    return new ProcessTreeHandle(process.pid(), process.info().startInstant().orElseThrow(
-        () -> new IllegalStateException("Process " + process.pid() + " has no start time.")));
+  public ProcessTreeHandle(ProcessHandle process) {
+    this(process.pid(), process.info().startInstant().orElseGet(Instant::now));
   }
 
   /**
