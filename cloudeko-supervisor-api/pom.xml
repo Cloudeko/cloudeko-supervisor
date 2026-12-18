@@ -46,7 +46,6 @@
         <groupId>io.github.ascopes</groupId>
         <artifactId>protobuf-maven-plugin</artifactId>
         <configuration>
-          <protoc>${protobuf.version}</protoc>
           <sourceDirectories>
             <sourceDirectory>${project.basedir}/../proto</sourceDirectory>
           </sourceDirectories>

@@ -10,77 +10,12 @@ permissions:
 
 jobs:
   release-please:
-    runs-on: ubuntu-latest
+    uses: Cloudeko/.github/.github/workflows/release-please.yml@v1
+    with:
+      module: cloudeko-supervisor
+      binary: cloudeko-supervisor
     permissions:
       contents: write
       pull-requests: write
-    outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
-    steps:
-      - uses: googleapis/release-please-action@v5
-        id: release
-        with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-  publish:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: publish-${{ needs.release-please.outputs.tag_name }}
-      cancel-in-progress: false
-    permissions:
-      contents: write
       packages: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-          server-id: github
-          server-username: MAVEN_USERNAME
-          server-password: MAVEN_TOKEN
-
-      - name: Verify
-        run: mvn --batch-mode --no-transfer-progress verify
-
-      - name: Deploy
-        run: mvn --batch-mode --no-transfer-progress -DskipTests deploy
-        env:
-          MAVEN_USERNAME: ${{ github.actor }}
-          MAVEN_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  native:
-    needs: [ release-please, publish ]
-    uses: ./.github/workflows/native.yml
-    with:
-      ref: ${{ needs.release-please.outputs.tag_name }}
-    permissions:
-      contents: read
-
-  attach:
-    needs: [ release-please, native ]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: cloudeko-supervisor-*
-          merge-multiple: true
-
-      - name: Attach the binaries to the release
-        run: >-
-          gh release upload "${{ needs.release-please.outputs.tag_name }}"
-          cloudeko-supervisor-linux-x64 cloudeko-supervisor-linux-arm64 cloudeko-supervisor-windows-x64.exe
-          cloudeko-supervisor-macos-arm64 --clobber --repo "${{ github.repository }}"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    secrets: inherit
