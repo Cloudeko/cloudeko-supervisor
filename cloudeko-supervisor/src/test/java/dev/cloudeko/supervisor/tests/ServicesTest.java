@@ -30,7 +30,7 @@ import org.junit.jupiter.api.condition.OS;
 
 class ServicesTest extends SupervisorTest {
 
-  private static final Path JAVA = TestPrograms.getJava();
+  private static final Path JAVA = new TestCommand().program();
 
   @Nested
   class Run {

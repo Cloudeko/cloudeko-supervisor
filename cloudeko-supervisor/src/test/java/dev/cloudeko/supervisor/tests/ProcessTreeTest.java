@@ -282,8 +282,9 @@ class ProcessTreeTest extends VertxTest {
   }
 
   private CommandLine commandLine(Map<String, String> environment, String... arguments) {
-    return CommandLine.newBuilder().setProgram(TestPrograms.getJava().toString()).addAllArguments(TestPrograms
-        .getArguments(arguments)).putAllEnvironment(environment).setWorkingFolder(folder.toString()).build();
+    TestCommand command = new TestCommand(arguments);
+    return CommandLine.newBuilder().setProgram(command.program().toString()).addAllArguments(command.arguments())
+        .putAllEnvironment(environment).setWorkingFolder(folder.toString()).build();
   }
 
   private String awaitFile(Path file) throws IOException, InterruptedException {

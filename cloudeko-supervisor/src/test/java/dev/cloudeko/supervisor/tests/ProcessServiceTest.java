@@ -23,7 +23,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -463,9 +462,7 @@ class ProcessServiceTest extends SupervisorTest {
 
     @Test
     void killsAProcessThatRanWhenTheSupervisorStoppedAndKeepsItLost() throws Exception {
-      List<String> command = new ArrayList<>(List.of(TestPrograms.getJava().toString()));
-      command.addAll(TestPrograms.getArguments("sleep"));
-      java.lang.Process left = new ProcessBuilder(command).start();
+      java.lang.Process left = new ProcessBuilder(new TestCommand("sleep").commandLine()).start();
       Instant startTime = left.info().startInstant().orElseThrow();
       writeProcess(Process.newBuilder().setId("web-1/main").setState(ProcessState.PROCESS_STATE_RUNNING).setPid(left
           .pid()).setStartedAt(Timestamp.newBuilder().setSeconds(startTime.getEpochSecond()).setNanos(

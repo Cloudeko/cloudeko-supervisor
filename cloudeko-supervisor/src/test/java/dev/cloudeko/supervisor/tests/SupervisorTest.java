@@ -137,13 +137,14 @@ abstract class SupervisorTest extends VertxTest {
   }
 
   protected CommandLine commandLine(String... arguments) {
-    return CommandLine.newBuilder().setProgram(TestPrograms.getJava().toString())
-        .addAllArguments(TestPrograms.getArguments(arguments)).setWorkingFolder(folder.toString()).build();
+    TestCommand command = new TestCommand(arguments);
+    return CommandLine.newBuilder().setProgram(command.program().toString()).addAllArguments(command.arguments())
+        .setWorkingFolder(folder.toString()).build();
   }
 
   protected String service(String name, Path program, String... arguments) {
-    return name + ":\n  program: '" + program.toString().replace("'", "''") + "'\n  arguments: [" + TestPrograms
-        .getArguments(arguments).stream().map(argument -> "'" + argument.replace("'", "''") + "'").collect(Collectors
+    return name + ":\n  program: '" + program.toString().replace("'", "''") + "'\n  arguments: [" + new TestCommand(
+        arguments).arguments().stream().map(argument -> "'" + argument.replace("'", "''") + "'").collect(Collectors
             .joining(", "))
         + "]\n";
   }

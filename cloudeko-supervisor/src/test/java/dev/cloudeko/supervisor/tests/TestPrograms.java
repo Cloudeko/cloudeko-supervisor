@@ -4,25 +4,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
-import java.util.List;
 import sun.misc.Signal;
 
 public final class TestPrograms {
 
   private TestPrograms() {
-  }
-
-  public static Path getJava() {
-    return Path.of(System.getProperty("java.home"), "bin", "java");
-  }
-
-  public static List<String> getArguments(String... arguments) {
-    Module module = TestPrograms.class.getModule();
-    List<String> command = new ArrayList<>(List.of("-Xms16m", "-p", System.getProperty("jdk.module.path"), "-m",
-        module.getName() + "/" + TestPrograms.class.getName()));
-    command.addAll(List.of(arguments));
-    return command;
   }
 
   public static void main(String[] arguments) throws IOException, InterruptedException {
@@ -74,9 +60,7 @@ public final class TestPrograms {
         sleep();
       }
       case "start-child" -> {
-        List<String> command = new ArrayList<>(List.of(getJava().toString()));
-        command.addAll(getArguments("sleep"));
-        Process child = new ProcessBuilder(command).inheritIO().start();
+        Process child = new ProcessBuilder(new TestCommand("sleep").commandLine()).inheritIO().start();
         Files.writeString(Path.of(arguments[1]), String.valueOf(child.pid()));
         sleep();
       }
