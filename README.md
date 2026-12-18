@@ -52,9 +52,8 @@ name. A program can wait for it and tail its logs, but cannot stop or remove it.
 The supervisor never logs, stores or returns the arguments or the environment of a program, as they may hold a
 password.
 
-Each release has the native binary for Linux on x64 and arm64, Windows on x64 and macOS on arm64, in an archive
-with the binary at its top level: `cloudeko-supervisor-linux-x64.tar.gz`, `cloudeko-supervisor-linux-arm64.tar.gz`,
-`cloudeko-supervisor-windows-x64.zip` and `cloudeko-supervisor-macos-arm64.tar.gz`.
+Each release has the native binary for Linux on x64 and arm64 and Windows on x64, in an archive with the binary at
+its top level: `cloudeko-supervisor-linux-x64.tar.gz`, `cloudeko-supervisor-linux-arm64.tar.gz` and `cloudeko-supervisor-windows-x64.zip`.
 
 ## Modules
 
