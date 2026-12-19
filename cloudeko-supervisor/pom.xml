@@ -5,7 +5,7 @@
   <parent>
     <groupId>dev.cloudeko</groupId>
     <artifactId>cloudeko-supervisor-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
   </parent>
 
   <artifactId>cloudeko-supervisor</artifactId>
@@ -14,7 +14,7 @@
   <description>The supervisor and its native binary.</description>
 
   <properties>
-    <executable.extension></executable.extension>
+    <executable.extension/>
   </properties>
 
   <dependencies>
