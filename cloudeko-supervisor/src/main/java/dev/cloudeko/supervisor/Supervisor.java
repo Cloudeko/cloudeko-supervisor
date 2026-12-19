@@ -19,8 +19,9 @@ import java.nio.file.Path;
  * services file once, when it is deployed.
  *
  * <p>
- * A caller's process is one a caller started. The supervisor never starts it again on its own: whether it starts
- * again is the caller's decision.
+ * A caller's process is one a caller started. The restart policy of its start says whether the supervisor starts it
+ * again once it exits, with the same delay. A stop or a removal ends its restarts. The supervisor never stores its
+ * program, so once the supervisor is deployed again, it starts no caller's process again.
  *
  * <h2><a id="folder">The data folder</a></h2>
  *
@@ -49,7 +50,7 @@ import java.nio.file.Path;
  * the next. The process of a service that ran before goes on with its journal.</li>
  * </ol>
  * The supervisor opens its socket only once it is ready, so a caller that connects gets a supervisor that is ready.
- * Undeploying it refuses every start from then on with {@code UNAVAILABLE}, starts no service again, waits for the
+ * Undeploying it refuses every start from then on with {@code UNAVAILABLE}, starts no process again, waits for the
  * starts that began, and stops every process that runs, each with 10 s to stop by itself: those of callers first, then
  * each service, in the reverse of the order of the file. Then it closes the socket and deletes its file. Every program that can connect to the socket can call the supervisor.
  *

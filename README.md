@@ -1,8 +1,9 @@
 # Cloudeko Supervisor
 
 The root process of a machine, over gRPC on a Unix domain socket. It starts the services that `services.yaml` names,
-and starts each one again when it exits. A program can ask it to run other processes. It keeps the output of every
-process in a journal, reports when a process exits, and stops the processes when the program that started them asks.
+and starts each one again when it exits. A program can ask it to run other processes, and to start each one again
+when it exits, never, or only when it fails. It keeps the output of every process in a journal, reports when a process
+exits, and stops the processes when the program that started them asks.
 The supervisor works the same way on Linux, macOS and Windows.
 
 ## Get started
@@ -42,12 +43,17 @@ name. A program can wait for it and tail its logs, but cannot stop or remove it.
 | Call            | What it does                                                                    |
 | --------------- | ------------------------------------------------------------------------------- |
 | `GetStatus`     | Returns the version, and how many processes the supervisor keeps                |
-| `StartProcess`  | Starts a program as the process of an ID                                        |
+| `StartProcess`  | Starts a program as the process of an ID, with the policy to start it again     |
 | `WaitProcess`   | Returns a process once it is no longer running                                  |
-| `StopProcess`   | Asks a process to stop, then kills it and every process it started              |
+| `StopProcess`   | Ends the restarts of a process, asks it to stop, then kills what is left of it  |
 | `ListProcesses` | Lists every process, running or not, sorted by ID                               |
-| `RemoveProcess` | Forgets a process that is not running, and deletes its output                   |
+| `RemoveProcess` | Forgets a process that is not running, ends its restarts, deletes its output    |
 | `TailLogs`      | Sends the lines of a process from a point of its journal, then each new one     |
+
+The restart policy of `StartProcess` is required: `RESTART_POLICY_NEVER`, `RESTART_POLICY_ALWAYS`, or
+`RESTART_POLICY_ON_FAILURE`, which starts the process again only after an exit code other than 0. Each start again
+waits as the start of a service does, and `restarts` of the process counts them. A stop or a removal of the process ends
+its restarts, and so does a stop of the supervisor.
 
 The supervisor never logs, stores or returns the arguments or the environment of a program, as they may hold a
 password.

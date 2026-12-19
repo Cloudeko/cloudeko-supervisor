@@ -4,9 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.cloudeko.supervisor.Supervisor;
 import dev.cloudeko.supervisor.api.v1.CommandLine;
+import dev.cloudeko.supervisor.api.v1.ListProcessesRequest;
+import dev.cloudeko.supervisor.api.v1.LogEntry;
+import dev.cloudeko.supervisor.api.v1.LogStream;
 import dev.cloudeko.supervisor.api.v1.Process;
 import dev.cloudeko.supervisor.api.v1.ProcessServiceGrpcClient;
+import dev.cloudeko.supervisor.api.v1.RestartPolicy;
 import dev.cloudeko.supervisor.api.v1.StartProcessRequest;
+import dev.cloudeko.supervisor.api.v1.TailLogsRequest;
+import dev.cloudeko.supervisor.api.v1.TailLogsResponse;
 import dev.cloudeko.supervisor.api.v1.WaitProcessRequest;
 import io.vertx.core.Context;
 import io.vertx.core.Future;
@@ -20,8 +26,10 @@ import io.vertx.grpc.common.ServiceMethod;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
@@ -150,12 +158,29 @@ abstract class SupervisorTest extends VertxTest {
   }
 
   protected Process startProcess(String id, String... arguments) throws TimeoutException {
+    return startProcess(id, RestartPolicy.RESTART_POLICY_NEVER, arguments);
+  }
+
+  protected Process startProcess(String id, RestartPolicy policy, String... arguments) throws TimeoutException {
     return callForMessage(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder().setId(id)
-        .setCommandLine(commandLine(arguments)).build());
+        .setCommandLine(commandLine(arguments)).setRestartPolicy(policy).build());
   }
 
   protected Process awaitEnd(String id) throws TimeoutException {
     return callForMessage(ProcessServiceGrpcClient.WaitProcess, WaitProcessRequest.newBuilder().setId(id).build());
+  }
+
+  protected Process awaitProcess(String id, Predicate<Process> condition) throws TimeoutException,
+      InterruptedException {
+    Instant deadline = Instant.now().plus(TIMEOUT);
+    while (true) {
+      Optional<Process> found = listProcesses().stream().filter(process -> process.getId().equals(id)).findFirst();
+      if (found.filter(condition).isPresent()) {
+        return found.get();
+      }
+      assertThat(Instant.now()).as("process '" + id + "' by " + deadline).isBefore(deadline);
+      Thread.sleep(20);
+    }
   }
 
   protected TestJournal writeProcess(Process process) throws IOException {
@@ -168,5 +193,24 @@ abstract class SupervisorTest extends VertxTest {
   protected void assertStatus(Answer<?> answer, GrpcStatus status, String message) {
     assertThat(answer.status()).isEqualTo(status);
     assertThat(answer.message()).isEqualTo(message);
+  }
+
+  protected List<Process> listProcesses() throws TimeoutException {
+    return callForMessage(ProcessServiceGrpcClient.ListProcesses, ListProcessesRequest.getDefaultInstance())
+        .getProcessesList();
+  }
+
+  protected List<LogEntry> awaitEntries(String id, int count) throws TimeoutException, InterruptedException {
+    Instant deadline = Instant.now().plus(TIMEOUT);
+    while (true) {
+      Answer<TailLogsResponse> answer = call(ProcessServiceGrpcClient.TailLogs, TailLogsRequest.newBuilder().setId(id)
+          .addStreams(LogStream.LOG_STREAM_STDOUT).setAfterSequence(0).build());
+      List<LogEntry> entries = answer.messages().stream().map(TailLogsResponse::getEntry).toList();
+      if (entries.size() >= count) {
+        return entries;
+      }
+      assertThat(Instant.now()).as(count + " entries of '" + id + "' by " + deadline).isBefore(deadline);
+      Thread.sleep(50);
+    }
   }
 }

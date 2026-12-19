@@ -3,6 +3,7 @@ package dev.cloudeko.supervisor.process.impl;
 import dev.cloudeko.supervisor.api.v1.CommandLine;
 import dev.cloudeko.supervisor.api.v1.LogStream;
 import dev.cloudeko.supervisor.api.v1.Process;
+import dev.cloudeko.supervisor.api.v1.RestartPolicy;
 import dev.cloudeko.supervisor.api.v1.StartProcessRequest;
 import dev.cloudeko.supervisor.logging.internal.Journal;
 import dev.cloudeko.supervisor.logging.internal.SystemLoggerSink;
@@ -49,11 +50,19 @@ sealed interface ProcessRun {
    * Starts a run: it opens the journal, starts the tree, and writes the record once the program runs and again once
    * it exited. A run that cannot start ends its journal.
    *
-   * @return the run, whose record is {@code RUNNING}. A failure is an {@link IllegalArgumentException} when a path of
-   * the command line is not absolute or a logged stream is unspecified, and {@code FAILED_PRECONDITION} when the
-   * program cannot start.
+   * @param restarts how many times the process started again before this run
+   * @return the run, whose record is {@code RUNNING}. A failure is an {@link IllegalArgumentException} when the
+   * request has no restart policy, a path of the command line is not absolute or a logged stream is unspecified, and
+   * {@code FAILED_PRECONDITION} when the program cannot start.
    */
-  static Future<ProcessRun> create(Vertx vertx, ProcessFolder folder, StartProcessRequest request) {
+  static Future<ProcessRun> create(Vertx vertx, ProcessFolder folder, StartProcessRequest request, int restarts) {
+    RestartPolicy policy = request.getRestartPolicy();
+    if (policy == RestartPolicy.RESTART_POLICY_UNSPECIFIED || policy == RestartPolicy.UNRECOGNIZED) {
+      return Future.failedFuture(new IllegalArgumentException(policy == RestartPolicy.UNRECOGNIZED
+          ? "The request has restart policy " + request.getRestartPolicyValue() + ", which the supervisor does not "
+              + "know."
+          : "The request has no restart policy."));
+    }
     CommandLine commandLine = request.getCommandLine();
     if (!Path.of(commandLine.getProgram()).isAbsolute()) {
       return Future.failedFuture(new IllegalArgumentException("Program '" + commandLine.getProgram()
@@ -73,7 +82,7 @@ sealed interface ProcessRun {
             .recover(failure -> journal.end().transform(_ -> Future.failedFuture(new StatusException(
                 GrpcStatus.FAILED_PRECONDITION, "Process '" + request.getId() + "' cannot start: " + failure
                     .getMessage())))))
-        .compose(tree -> folder.writeRunning(request.getId(), tree.handle())
+        .compose(tree -> folder.writeRunning(request.getId(), tree.handle(), restarts)
             .recover(failure -> tree.stop(Duration.ZERO).transform(_ -> Future.failedFuture(failure)))
             .map(running -> new Running(folder, running, tree, tree.exit().compose(exit -> folder.writeExit(
                 running, exit)))));

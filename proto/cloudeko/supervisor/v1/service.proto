@@ -14,12 +14,15 @@ option java_package = "dev.cloudeko.supervisor.api.v1";
 //
 // A process is a program and every process it starts. The caller names it, such as `web-1/main`, and the supervisor
 // keeps it by that ID: it starts it, stops it, and keeps its exit and its output after it exited, until the caller
-// removes it. The supervisor never starts the process of a caller again on its own. Whether it starts again is the
-// caller's decision, and a start under the ID of an exited process is its next run.
+// removes it. The restart policy of its start says whether the supervisor starts it again once it exits, after a delay
+// of 1 s that doubles at each start up to 1 min. A run of 1 min or longer sets the delay back to 1 s. Between two runs
+// the process is `EXITED`. A stop or a removal ends its restarts. So does a stop of the supervisor: it never stores the
+// program of a process, so once it runs again, it starts no process of a caller again. A start under the ID of an
+// exited process is its next run, and ends the restarts of the run before.
 //
 // A service is a process that the services file of the supervisor names, whose ID is its name. The supervisor starts
-// it when it starts, and starts it again each time it exits. A caller lists it, waits for it and tails its logs as any
-// process, but cannot start, stop or remove it.
+// it when it starts, and starts it again each time it exits, as `RESTART_POLICY_ALWAYS` does. A caller lists it, waits
+// for it and tails its logs as any process, but cannot start, stop or remove it.
 //
 // The output of a process is its journal: one entry for each line of its stdout and stderr, in the order they came,
 // kept in files of 10 MiB, of which the supervisor keeps 10 and deletes the oldest. The journal goes on across the runs
@@ -34,32 +37,34 @@ service ProcessService {
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
 
   // Starts a program, and returns its process once it runs. Fails with `INVALID_ARGUMENT` when the ID is not a process
-  // ID, the program or the working folder is not an absolute path, or a logged stream is unspecified, with
-  // `ALREADY_EXISTS` when a process of the ID runs or is a service, with `FAILED_PRECONDITION` when the program cannot
-  // be started, with a message that says why, and with `UNAVAILABLE` once the supervisor stops.
+  // ID, the request has no restart policy, the program or the working folder is not an absolute path, or a logged
+  // stream is unspecified, with `ALREADY_EXISTS` when a process of the ID runs or is a service, with
+  // `FAILED_PRECONDITION` when the program cannot be started, with a message that says why, and with `UNAVAILABLE`
+  // once the supervisor stops. A start that fails is not tried again, whatever the restart policy.
   rpc StartProcess(StartProcessRequest) returns (Process);
 
-  // Returns a process once it is no longer running, at once when it is not. Fails with `NOT_FOUND` when the supervisor
-  // has no process of that ID.
+  // Returns a process once it is no longer running, at once when it is not. For a process that the supervisor starts
+  // again, that is the end of its run. Fails with `NOT_FOUND` when the supervisor has no process of that ID.
   rpc WaitProcess(WaitProcessRequest) returns (Process);
 
-  // Stops a process: asks its program to stop, with `SIGTERM` on Linux and macOS, and kills it and every process it
-  // started once it exited or the timeout passed. Windows has no `SIGTERM`, so there it kills them at once. Returns the
-  // process once every process of it exited, and an exited process as it is. Fails with `INVALID_ARGUMENT` when the
-  // request has no timeout or a negative one, with `NOT_FOUND` when the supervisor has no process of that ID, and with
-  // `FAILED_PRECONDITION` when the process is a service.
+  // Stops a process and ends its restarts: asks its program to stop, with `SIGTERM` on Linux and macOS, and kills it
+  // and every process it started once it exited or the timeout passed. Windows has no `SIGTERM`, so there it kills them
+  // at once. Returns the process once every process of it exited, and an exited process as it is. Fails with
+  // `INVALID_ARGUMENT` when the request has no timeout or a negative one, with `NOT_FOUND` when the supervisor has no
+  // process of that ID, and with `FAILED_PRECONDITION` when the process is a service.
   rpc StopProcess(StopProcessRequest) returns (Process);
 
   // Lists every process the supervisor keeps, running or not, sorted by ID.
   rpc ListProcesses(ListProcessesRequest) returns (ListProcessesResponse);
 
-  // Forgets a process that is not running, and deletes its output. Fails with `NOT_FOUND` when the supervisor has no
-  // process of that ID, and with `FAILED_PRECONDITION` when it runs or is a service.
+  // Forgets a process that is not running, ends its restarts, and deletes its output. Fails with `NOT_FOUND` when the
+  // supervisor has no process of that ID, and with `FAILED_PRECONDITION` when it runs or is a service.
   rpc RemoveProcess(RemoveProcessRequest) returns (RemoveProcessResponse);
 
   // Streams the entries of the journal of a process, of the streams the request names, from a start the request gives.
   // Without `follow`, it ends at the end of what is kept. With it, it goes on with what the process writes, and ends
-  // once the process is no longer running and every entry is sent. It sends at the pace of the caller, and never leaves
+  // once the process is no longer running and every entry is sent: for a process that the supervisor starts again, at
+  // the end of its run. It sends at the pace of the caller, and never leaves
   // out an entry for a slow caller: only the deletion of the oldest file or a broken file does, and a `LogGap` says
   // which entries.
   //
@@ -107,6 +112,20 @@ enum LogStream {
   LOG_STREAM_STDERR = 2;
 }
 
+// When the supervisor starts a process again once its program exits.
+enum RestartPolicy {
+  RESTART_POLICY_UNSPECIFIED = 0;
+
+  // Never: the process stays `EXITED`.
+  RESTART_POLICY_NEVER = 1;
+
+  // Each time its program exits. A start that fails is tried again.
+  RESTART_POLICY_ALWAYS = 2;
+
+  // Each time its program exits with a code other than 0. A start that fails is tried again.
+  RESTART_POLICY_ON_FAILURE = 3;
+}
+
 // The state of a process.
 enum ProcessState {
   PROCESS_STATE_UNSPECIFIED = 0;
@@ -139,6 +158,10 @@ message Process {
 
   // When its program exited, or when the supervisor found it lost.
   google.protobuf.Timestamp ended_at = 6;
+
+  // How many times the supervisor started its program again on its own, since a caller started it or, for a service,
+  // since the supervisor started. A start that failed does not count.
+  int32 restarts = 7;
 }
 
 // A program to start as a process.
@@ -152,6 +175,9 @@ message StartProcessRequest {
 
   // The streams whose lines also go to the supervisor's log, one record for each entry.
   repeated LogStream logged_streams = 3;
+
+  // When the supervisor starts the process again. Required.
+  RestartPolicy restart_policy = 4;
 }
 
 message WaitProcessRequest {

@@ -19,13 +19,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
  * The {@link ProcessStore} of the supervisor: the last {@link ProcessRun} of each ID, each in a {@link ProcessFolder} in
- * {@code processes/}, and a {@link ServiceRunner} for each service.
+ * {@code processes/}, and the {@link ProcessRunner} that starts each process again, a service's or a caller's.
  */
 public final class ProcessStoreImpl implements ProcessStore {
 
@@ -40,18 +41,20 @@ public final class ProcessStoreImpl implements ProcessStore {
   private final Path folder;
   private final Map<String, ProcessRun> runById = new TreeMap<>();
   private final Map<String, Future<?>> startingById = new HashMap<>();
-  private final LinkedHashMap<String, ServiceRunner> runnerByName = new LinkedHashMap<>();
+  private final LinkedHashMap<String, ProcessRunner> serviceByName = new LinkedHashMap<>();
+  private final Map<String, ProcessRunner> runnerById = new HashMap<>();
   private boolean isClosed;
 
   public ProcessStoreImpl(Vertx vertx, Path folder, List<StartProcessRequest> services) {
     this.vertx = Objects.requireNonNull(vertx, "vertx");
     this.folder = Objects.requireNonNull(folder, "folder");
-    services.forEach(service -> runnerByName.put(service.getId(), new ServiceRunner(vertx, this, service)));
+    services.forEach(service -> serviceByName.put(service.getId(), new ProcessRunner(vertx, this, service)));
+    runnerById.putAll(serviceByName);
   }
 
   @Override
   public Future<Void> load() {
-    for (String name : runnerByName.keySet()) {
+    for (String name : serviceByName.keySet()) {
       if (name.length() > MAX_ID_LENGTH || !ID_PATTERN.matcher(name).matches()) {
         return Future.failedFuture(new IllegalArgumentException("Service '" + name + "' is not a process ID: "
             + ID_RULE));
@@ -70,8 +73,8 @@ public final class ProcessStoreImpl implements ProcessStore {
   @Override
   public Future<Void> startServices() {
     Future<Void> started = Future.succeededFuture();
-    for (ServiceRunner runner : runnerByName.values()) {
-      started = started.compose(_ -> runner.start());
+    for (ProcessRunner runner : serviceByName.values()) {
+      started = started.compose(_ -> runner.start(0));
     }
     return started;
   }
@@ -82,20 +85,26 @@ public final class ProcessStoreImpl implements ProcessStore {
     if (id.length() > MAX_ID_LENGTH || !ID_PATTERN.matcher(id).matches()) {
       return Future.failedFuture(new IllegalArgumentException("'" + id + "' is not a process ID: " + ID_RULE));
     }
-    if (runnerByName.containsKey(id)) {
+    if (serviceByName.containsKey(id)) {
       return Future.failedFuture(new StatusException(GrpcStatus.ALREADY_EXISTS, "Process '" + id
           + "' is a service."));
     }
-    return run(request).map(ProcessRun::process);
+    ProcessRunner runner = new ProcessRunner(vertx, this, request);
+    return run(runner, 0).recover(failure -> {
+      runnerById.remove(id, runner);
+      return Future.failedFuture(failure);
+    }).map(ProcessRun::process);
   }
 
   /**
-   * Starts the program of a request, as the process of its ID, whether a caller or a service asks.
+   * Starts the program that a runner's request names, as the process of its ID, whether a caller or a service asks.
+   * The runner takes the place of the one before, whose restarts end, even when the start fails.
    *
+   * @param restarts how many times it started again before this start
    * @return the run, or {@code UNAVAILABLE} once the store closes, and {@code ALREADY_EXISTS} when the process runs
    */
-  Future<ProcessRun> run(StartProcessRequest request) {
-    String id = request.getId();
+  Future<ProcessRun> run(ProcessRunner runner, int restarts) {
+    String id = runner.request().getId();
     if (isClosed) {
       return Future.failedFuture(new StatusException(GrpcStatus.UNAVAILABLE, "The supervisor stops."));
     }
@@ -103,21 +112,17 @@ public final class ProcessStoreImpl implements ProcessStore {
     if (startingById.containsKey(id) || last instanceof ProcessRun.Running) {
       return Future.failedFuture(new StatusException(GrpcStatus.ALREADY_EXISTS, "Process '" + id + "' runs."));
     }
+    Optional.ofNullable(runnerById.put(id, runner)).filter(before -> before != runner).ifPresent(ProcessRunner::close);
     ProcessFolder processFolder = last != null ? last.folder()
         : new ProcessFolder(vertx, folder.resolve(UUID.randomUUID().toString()));
-    Future<ProcessRun> started = ProcessRun.create(vertx, processFolder, request)
-        .onSuccess(run -> {
-          runById.put(id, run);
-          run.end().onSuccess(exited -> runById.put(id, new ProcessRun.Ended(processFolder, exited)));
-        })
-        .onFailure(_ -> {
-          if (last == null) {
-            processFolder.delete();
-          }
-        })
-        .andThen(_ -> startingById.remove(id));
+    Future<ProcessRun> started = ProcessRun.create(vertx, processFolder, runner.request(), restarts)
+        .compose(run -> keep(id, runner, run), failure -> last == null ? processFolder.delete().transform(
+            _ -> Future.failedFuture(failure)) : Future.failedFuture(failure));
     startingById.put(id, started);
-    return started;
+    return started.eventually(() -> {
+      startingById.remove(id, started);
+      return Future.succeededFuture();
+    });
   }
 
   @Override
@@ -132,7 +137,11 @@ public final class ProcessStoreImpl implements ProcessStore {
       return Future.failedFuture(new IllegalArgumentException(request.hasTimeout() ? "The request has timeout "
           + timeout + "." : "The request has no timeout."));
     }
-    return findOwnedByCaller(request.getId()).compose(run -> run.stop(timeout));
+    String id = request.getId();
+    return findOwnedByCaller(id).compose(_ -> {
+      endRestarts(id);
+      return startingById.getOrDefault(id, Future.succeededFuture()).transform(_ -> find(id));
+    }).compose(run -> run.stop(timeout));
   }
 
   @Override
@@ -148,6 +157,7 @@ public final class ProcessStoreImpl implements ProcessStore {
             + "' runs."));
       }
       runById.remove(id);
+      endRestarts(id);
       return run.folder().delete();
     });
   }
@@ -160,11 +170,11 @@ public final class ProcessStoreImpl implements ProcessStore {
   @Override
   public Future<Void> close() {
     isClosed = true;
-    runnerByName.values().forEach(ServiceRunner::close);
+    runnerById.values().forEach(ProcessRunner::close);
     Future<?> stopped = Future.join(List.copyOf(startingById.values()))
-        .transform(_ -> Future.join(runById.entrySet().stream().filter(entry -> !runnerByName.containsKey(entry
+        .transform(_ -> Future.join(runById.entrySet().stream().filter(entry -> !serviceByName.containsKey(entry
             .getKey())).map(entry -> entry.getValue().stop(CLOSE_TIMEOUT)).toList()));
-    for (String name : runnerByName.reversed().keySet()) {
+    for (String name : serviceByName.reversed().keySet()) {
       stopped = stopped.transform(_ -> runById.containsKey(name) ? runById.get(name).stop(CLOSE_TIMEOUT)
           : Future.succeededFuture());
     }
@@ -172,8 +182,21 @@ public final class ProcessStoreImpl implements ProcessStore {
   }
 
   private Future<ProcessRun> findOwnedByCaller(String id) {
-    return runnerByName.containsKey(id) ? Future.failedFuture(new StatusException(GrpcStatus.FAILED_PRECONDITION,
+    return serviceByName.containsKey(id) ? Future.failedFuture(new StatusException(GrpcStatus.FAILED_PRECONDITION,
         "Process '" + id + "' is a service, which the supervisor runs.")) : find(id);
+  }
+
+  private Future<ProcessRun> keep(String id, ProcessRunner runner, ProcessRun run) {
+    runById.put(id, run);
+    run.end().compose(exited -> {
+      runById.put(id, new ProcessRun.Ended(run.folder(), exited));
+      return runner.restartAfterExit(exited);
+    });
+    return Future.succeededFuture(run);
+  }
+
+  private void endRestarts(String id) {
+    Optional.ofNullable(runnerById.remove(id)).ifPresent(ProcessRunner::close);
   }
 
   private Future<ProcessRun> find(String id) {

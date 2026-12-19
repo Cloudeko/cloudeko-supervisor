@@ -55,11 +55,12 @@ record ProcessFolder(Vertx vertx, Path path) {
    *
    * @param id the ID of the process
    * @param handle what finds its program again
+   * @param restarts how many times the process started again before this run
    * @return the record, {@code RUNNING}, once it is on disk
    */
-  Future<Process> writeRunning(String id, ProcessTreeHandle handle) {
+  Future<Process> writeRunning(String id, ProcessTreeHandle handle, int restarts) {
     Process running = Process.newBuilder().setId(id).setState(ProcessState.PROCESS_STATE_RUNNING).setPid(handle.pid())
-        .setStartedAt(toTimestamp(handle.startTime())).build();
+        .setStartedAt(toTimestamp(handle.startTime())).setRestarts(restarts).build();
     return write(running).map(running);
   }
 

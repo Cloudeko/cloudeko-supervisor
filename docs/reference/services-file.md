@@ -24,7 +24,8 @@ The name of a service is its process ID: names of 1 to 63 letters, digits, `.`, 
 letter or a digit, joined by `/`, at most 253 in all. Every value is text: `8080`, `true` and `null` are the text
 `8080`, `true` and `null`. A file with no services is `{}`.
 
-Every service runs in the folder of the file. The supervisor reads the file once, when it starts.
+Every service runs in the folder of the file, and the supervisor starts it again each time it exits, as
+`RESTART_POLICY_ALWAYS` does for a process of a program. The supervisor reads the file once, when it starts.
 
 ## Errors
 

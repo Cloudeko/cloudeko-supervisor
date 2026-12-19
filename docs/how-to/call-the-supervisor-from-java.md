@@ -33,6 +33,7 @@ A Java program calls the supervisor through `ProcessServiceGrpcClient`, a Vert.x
    import dev.cloudeko.supervisor.api.v1.CommandLine;
    import dev.cloudeko.supervisor.api.v1.LogStream;
    import dev.cloudeko.supervisor.api.v1.ProcessServiceGrpcClient;
+   import dev.cloudeko.supervisor.api.v1.RestartPolicy;
    import dev.cloudeko.supervisor.api.v1.StartProcessRequest;
    import dev.cloudeko.supervisor.api.v1.TailLogsRequest;
    import dev.cloudeko.supervisor.api.v1.WaitProcessRequest;
@@ -53,6 +54,7 @@ A Java program calls the supervisor through `ProcessServiceGrpcClient`, a Vert.x
            .addArguments("/srv/data/")
            .addArguments("/mnt/backup/")
            .setWorkingFolder("/srv"))
+       .setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
        .build();
 
    supervisor.startProcess(request)
@@ -80,6 +82,11 @@ A Java program calls the supervisor through `ProcessServiceGrpcClient`, a Vert.x
 
    `after_sequence` 0 sends every entry that is kept, which for an ID that ran before has the lines of its earlier
    runs too. With `follow`, the tail ends once the process exited and every line is sent.
+
+   `RESTART_POLICY_NEVER` runs the backup once. A program that must run without end, such as a server, sets
+   `RESTART_POLICY_ALWAYS` or `RESTART_POLICY_ON_FAILURE`, and the supervisor starts it again when it exits. Then
+   `WaitProcess` and a tail that follows end with each run, and `restarts` of the process counts the runs after the
+   first.
 
 4. Once the program no longer needs the process and its lines, remove it:
 

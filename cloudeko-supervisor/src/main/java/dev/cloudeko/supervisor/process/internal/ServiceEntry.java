@@ -1,6 +1,7 @@
 package dev.cloudeko.supervisor.process.internal;
 
 import dev.cloudeko.supervisor.api.v1.CommandLine;
+import dev.cloudeko.supervisor.api.v1.RestartPolicy;
 import dev.cloudeko.supervisor.api.v1.StartProcessRequest;
 import java.nio.file.Path;
 import java.util.List;
@@ -20,7 +21,8 @@ record ServiceEntry(ServicesFile file, String name, Object fields) {
 
   /**
    * @param folder the folder of the file, absolute
-   * @return the request that starts the process of the service, its program found from the folder and run in it
+   * @return the request that starts the process of the service, its program found from the folder and run in it, and
+   * started again each time it exits
    * @throws IllegalArgumentException naming the service and the file when a field is missing, has the wrong type, or
    * is not one of {@code program}, {@code arguments} and {@code environment}
    */
@@ -52,7 +54,8 @@ record ServiceEntry(ServicesFile file, String name, Object fields) {
         .setWorkingFolder(folder.toString());
     arguments.forEach(argument -> commandLine.addArguments((String) argument));
     variables.forEach((variable, value) -> commandLine.putEnvironment(String.valueOf(variable), (String) value));
-    return StartProcessRequest.newBuilder().setId(name).setCommandLine(commandLine).build();
+    return StartProcessRequest.newBuilder().setId(name).setCommandLine(commandLine).setRestartPolicy(
+        RestartPolicy.RESTART_POLICY_ALWAYS).build();
   }
 
   private String describe() {

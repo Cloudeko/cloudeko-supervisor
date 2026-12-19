@@ -4,23 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.google.protobuf.Duration;
-import dev.cloudeko.supervisor.api.v1.ListProcessesRequest;
 import dev.cloudeko.supervisor.api.v1.LogEntry;
-import dev.cloudeko.supervisor.api.v1.LogStream;
 import dev.cloudeko.supervisor.api.v1.Process;
 import dev.cloudeko.supervisor.api.v1.ProcessServiceGrpcClient;
 import dev.cloudeko.supervisor.api.v1.ProcessState;
 import dev.cloudeko.supervisor.api.v1.RemoveProcessRequest;
 import dev.cloudeko.supervisor.api.v1.StartProcessRequest;
 import dev.cloudeko.supervisor.api.v1.StopProcessRequest;
-import dev.cloudeko.supervisor.api.v1.TailLogsRequest;
-import dev.cloudeko.supervisor.api.v1.TailLogsResponse;
 import dev.cloudeko.supervisor.api.v1.WaitProcessRequest;
 import io.vertx.grpc.common.GrpcStatus;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Nested;
@@ -105,6 +100,16 @@ class ServicesTest extends SupervisorTest {
           .getTime().getNanos() / 1_000_000).toList();
       assertThat(times.get(1) - times.get(0)).isBetween(1000L, 1999L);
       assertThat(times.get(2) - times.get(1)).isBetween(2000L, 3999L);
+    }
+
+    @Test
+    void countsTheRestartsOfAService() throws IOException, TimeoutException, InterruptedException {
+      Files.writeString(servicesFile, service("web", JAVA, "exit", "3"));
+
+      start();
+
+      assertThat(awaitEnd("web").getRestarts()).isZero();
+      assertThat(awaitProcess("web", process -> process.getRestarts() > 0).getRestarts()).isEqualTo(1);
     }
 
     @Test
@@ -210,24 +215,5 @@ class ServicesTest extends SupervisorTest {
     stop();
 
     assertThat(Files.readAllLines(stops)).containsExactly("job", "cache", "database", "web");
-  }
-
-  private List<Process> listProcesses() throws TimeoutException {
-    return callForMessage(ProcessServiceGrpcClient.ListProcesses, ListProcessesRequest.getDefaultInstance())
-        .getProcessesList();
-  }
-
-  private List<LogEntry> awaitEntries(String id, int count) throws TimeoutException, InterruptedException {
-    Instant deadline = Instant.now().plus(TIMEOUT);
-    while (true) {
-      Answer<TailLogsResponse> answer = call(ProcessServiceGrpcClient.TailLogs, TailLogsRequest.newBuilder().setId(id)
-          .addStreams(LogStream.LOG_STREAM_STDOUT).setAfterSequence(0).build());
-      List<LogEntry> entries = answer.messages().stream().map(TailLogsResponse::getEntry).toList();
-      if (entries.size() >= count) {
-        return entries;
-      }
-      assertThat(Instant.now()).as(count + " entries of '" + id + "' by " + deadline).isBefore(deadline);
-      Thread.sleep(50);
-    }
   }
 }

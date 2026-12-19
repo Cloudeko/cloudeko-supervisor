@@ -16,8 +16,8 @@ import java.util.List;
 /**
  * Every process the supervisor keeps, by its ID: the tree of each that runs, and the record and the output of each,
  * in a folder of its own in {@code processes/}. A process is a service's or a caller's. It runs the process of each
- * service, whose ID is the name of the service, and starts it again each time it exits. It never starts the process of
- * a caller again on its own.
+ * service, whose ID is the name of the service, and starts it again each time it exits. It starts the process of a
+ * caller again as the restart policy of its start says, until the process is stopped, removed or started anew.
  *
  * <p>
  * A failure that the caller made is an {@link IllegalArgumentException}, and a process in the wrong state or with
@@ -57,7 +57,8 @@ public interface ProcessStore {
 
   /**
    * Starts the program of a request, as the process of its ID, and writes its record before it returns it. The next
-   * run of a process that does not run appends to its output.
+   * run of a process that does not run appends to its output. The start ends the restarts of the run before, even
+   * when it fails, and is not tried again when it fails.
    *
    * @return the process, {@code RUNNING}, {@code ALREADY_EXISTS} when the process runs or is a service, or
    * {@code UNAVAILABLE} once the store closes
@@ -70,7 +71,8 @@ public interface ProcessStore {
   Future<Process> awaitEnd(String id);
 
   /**
-   * Stops a process that runs, as {@link ProcessTree#stop(Duration)} does, with the timeout of the request.
+   * Ends the restarts of a process, and stops it when it runs, as {@link ProcessTree#stop(Duration)} does, with the
+   * timeout of the request. A start of it that began is waited for, and its run stopped.
    *
    * @return the process once it no longer runs, an {@link IllegalArgumentException} when the request has no
    * timeout or a negative one, or {@code FAILED_PRECONDITION} when the process is a service
@@ -83,7 +85,7 @@ public interface ProcessStore {
   List<Process> list();
 
   /**
-   * Forgets a process that does not run, and deletes its folder.
+   * Forgets a process that does not run, ends its restarts, and deletes its folder.
    *
    * @return done once its folder is deleted, or {@code FAILED_PRECONDITION} when it runs or is a service
    */
@@ -98,7 +100,7 @@ public interface ProcessStore {
   Future<ReadStream<TailLogsResponse>> tail(TailLogsRequest request);
 
   /**
-   * Refuses every start from now on, starts no service again, waits for the starts that began, and stops every
+   * Refuses every start from now on, starts no process again, waits for the starts that began, and stops every
    * process that runs: those of callers first, then each service, in the reverse of their order.
    *
    * @return done once no process runs

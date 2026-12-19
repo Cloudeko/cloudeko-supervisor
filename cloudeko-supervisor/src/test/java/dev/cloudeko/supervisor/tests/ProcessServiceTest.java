@@ -13,6 +13,7 @@ import dev.cloudeko.supervisor.api.v1.Process;
 import dev.cloudeko.supervisor.api.v1.ProcessServiceGrpcClient;
 import dev.cloudeko.supervisor.api.v1.ProcessState;
 import dev.cloudeko.supervisor.api.v1.RemoveProcessRequest;
+import dev.cloudeko.supervisor.api.v1.RestartPolicy;
 import dev.cloudeko.supervisor.api.v1.StartProcessRequest;
 import dev.cloudeko.supervisor.api.v1.StopProcessRequest;
 import dev.cloudeko.supervisor.api.v1.TailLogsRequest;
@@ -67,10 +68,11 @@ class ProcessServiceTest extends SupervisorTest {
       start();
 
       for (int i = 0; i < 20; i++) {
-        callForMessage(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder().setId("quick-" + i)
-            .setCommandLine(CommandLine.newBuilder().setProgram("/bin/sh").addAllArguments(List.of("-c", "exit 4"))
-                .setWorkingFolder(folder.toString()))
-            .build());
+        callForMessage(ProcessServiceGrpcClient.StartProcess,
+            StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER).setId("quick-" + i)
+                .setCommandLine(CommandLine.newBuilder().setProgram("/bin/sh").addAllArguments(List.of("-c", "exit 4"))
+                    .setWorkingFolder(folder.toString()))
+                .build());
 
         assertThat(awaitEnd("quick-" + i).getExitCode()).isEqualTo(4);
       }
@@ -93,8 +95,9 @@ class ProcessServiceTest extends SupervisorTest {
       start();
       startProcess("web-1/main", "sleep");
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder()
-          .setId("web-1/main").setCommandLine(commandLine("sleep")).build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
+              .setId("web-1/main").setCommandLine(commandLine("sleep")).build());
 
       assertStatus(answer, GrpcStatus.ALREADY_EXISTS, "Process 'web-1/main' runs.");
     }
@@ -105,8 +108,9 @@ class ProcessServiceTest extends SupervisorTest {
     void refusesAnIdThatIsNotAProcessId(String id) throws TimeoutException {
       start();
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder()
-          .setId(id).setCommandLine(commandLine("exit", "0")).build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
+              .setId(id).setCommandLine(commandLine("exit", "0")).build());
 
       assertStatus(answer, GrpcStatus.INVALID_ARGUMENT, "'" + id + "' is not a process ID: names of 1 to 63 "
           + "letters, digits, '.', '_' and '-', each starting with a letter or a digit, joined by '/', at most 253 in "
@@ -132,8 +136,9 @@ class ProcessServiceTest extends SupervisorTest {
     void refusesANameOf64Characters() throws TimeoutException {
       start();
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder()
-          .setId("web-1/" + "m".repeat(64)).setCommandLine(commandLine("exit", "0")).build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
+              .setId("web-1/" + "m".repeat(64)).setCommandLine(commandLine("exit", "0")).build());
 
       assertThat(answer.status()).isEqualTo(GrpcStatus.INVALID_ARGUMENT);
     }
@@ -143,8 +148,9 @@ class ProcessServiceTest extends SupervisorTest {
       start();
       String id = "a".repeat(63) + "/" + "b".repeat(63) + "/" + "c".repeat(63) + "/" + "d".repeat(62);
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder()
-          .setId(id).setCommandLine(commandLine("exit", "0")).build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
+              .setId(id).setCommandLine(commandLine("exit", "0")).build());
 
       assertThat(answer.status()).isEqualTo(GrpcStatus.INVALID_ARGUMENT);
     }
@@ -153,8 +159,9 @@ class ProcessServiceTest extends SupervisorTest {
     void refusesAWorkingFolderThatIsNotAnAbsolutePath() throws TimeoutException {
       start();
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder()
-          .setId("web-1/main").setCommandLine(commandLine("exit", "0").toBuilder().setWorkingFolder("work")).build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
+              .setId("web-1/main").setCommandLine(commandLine("exit", "0").toBuilder().setWorkingFolder("work")).build());
 
       assertStatus(answer, GrpcStatus.INVALID_ARGUMENT, "Working folder 'work' is not an absolute path.");
     }
@@ -163,8 +170,9 @@ class ProcessServiceTest extends SupervisorTest {
     void refusesARequestWithoutACommandLine() throws TimeoutException {
       start();
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder()
-          .setId("web-1/main").build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
+              .setId("web-1/main").build());
 
       assertStatus(answer, GrpcStatus.INVALID_ARGUMENT, "Program '' is not an absolute path.");
     }
@@ -174,8 +182,9 @@ class ProcessServiceTest extends SupervisorTest {
       start();
       CommandLine describe = commandLine("describe", "WEATHER_UNITS", "PATH").toBuilder().putEnvironment(
           "WEATHER_UNITS", "metric").build();
-      callForMessage(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder().setId("web-1/main")
-          .setCommandLine(describe).build());
+      callForMessage(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER).setId("web-1/main")
+              .setCommandLine(describe).build());
       awaitEnd("web-1/main");
 
       List<String> lines = readStdout("web-1/main").stream().map(String::strip).toList();
@@ -207,9 +216,10 @@ class ProcessServiceTest extends SupervisorTest {
       Logger.getLogger("").addHandler(handler);
       try {
         start();
-        callForMessage(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder().setId("web-1/main")
-            .setCommandLine(commandLine("print", "out\nlast", "err")).addLoggedStreams(LogStream.LOG_STREAM_STDOUT)
-            .build());
+        callForMessage(ProcessServiceGrpcClient.StartProcess,
+            StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER).setId("web-1/main")
+                .setCommandLine(commandLine("print", "out\nlast", "err")).addLoggedStreams(LogStream.LOG_STREAM_STDOUT)
+                .build());
         awaitEnd("web-1/main");
       } finally {
         Logger.getLogger("").removeHandler(handler);
@@ -223,9 +233,10 @@ class ProcessServiceTest extends SupervisorTest {
     void refusesAnUnspecifiedLoggedStreamAndKeepsNothing() throws TimeoutException, IOException {
       start();
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder()
-          .setId("web-1/main").setCommandLine(commandLine("exit", "0")).addLoggedStreams(LogStream.LOG_STREAM_STDOUT)
-          .addLoggedStreams(LogStream.LOG_STREAM_UNSPECIFIED).build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
+              .setId("web-1/main").setCommandLine(commandLine("exit", "0")).addLoggedStreams(LogStream.LOG_STREAM_STDOUT)
+              .addLoggedStreams(LogStream.LOG_STREAM_UNSPECIFIED).build());
 
       assertStatus(answer, GrpcStatus.INVALID_ARGUMENT, "The request names an unspecified stream.");
       assertThat(callForMessage(ProcessServiceGrpcClient.ListProcesses, ListProcessesRequest.getDefaultInstance())
@@ -239,8 +250,9 @@ class ProcessServiceTest extends SupervisorTest {
     void refusesAProgramThatIsNotAnAbsolutePath() throws TimeoutException {
       start();
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder()
-          .setId("web-1/main").setCommandLine(commandLine("exit", "0").toBuilder().setProgram("java")).build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
+              .setId("web-1/main").setCommandLine(commandLine("exit", "0").toBuilder().setProgram("java")).build());
 
       assertStatus(answer, GrpcStatus.INVALID_ARGUMENT, "Program 'java' is not an absolute path.");
       assertThat(callForMessage(ProcessServiceGrpcClient.ListProcesses, ListProcessesRequest.getDefaultInstance())
@@ -252,8 +264,9 @@ class ProcessServiceTest extends SupervisorTest {
       start();
       CommandLine missing = commandLine().toBuilder().setProgram(folder.resolve("missing").toString()).build();
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder()
-          .setId("web-1/main").setCommandLine(missing).build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER)
+              .setId("web-1/main").setCommandLine(missing).build());
 
       assertThat(answer.status()).isEqualTo(GrpcStatus.FAILED_PRECONDITION);
       assertThat(answer.message()).startsWith("Process 'web-1/main' cannot start: ");
@@ -341,8 +354,9 @@ class ProcessServiceTest extends SupervisorTest {
       Future<Void> stopped = beginStop();
       awaitStdout("web-1/main", "term");
 
-      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess, StartProcessRequest.newBuilder().setId(
-          "web-2/main").setCommandLine(commandLine("sleep")).build());
+      Answer<Process> answer = call(ProcessServiceGrpcClient.StartProcess,
+          StartProcessRequest.newBuilder().setRestartPolicy(RestartPolicy.RESTART_POLICY_NEVER).setId(
+              "web-2/main").setCommandLine(commandLine("sleep")).build());
 
       assertStatus(answer, GrpcStatus.UNAVAILABLE, "The supervisor stops.");
       stopped.await(TIMEOUT);
