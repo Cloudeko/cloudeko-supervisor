@@ -10,7 +10,7 @@ A Java program calls the supervisor through `ProcessServiceGrpcClient`, a Vert.x
    <dependency>
      <groupId>dev.cloudeko</groupId>
      <artifactId>cloudeko-supervisor-api</artifactId>
-     <version>0.1.0-SNAPSHOT</version>
+     <version>0.1.0</version>
    </dependency>
    <dependency>
      <groupId>io.vertx</groupId>

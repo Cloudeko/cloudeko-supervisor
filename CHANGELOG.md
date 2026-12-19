@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.1.0 (2026-12-19)
+
+
+### Features
+
+* cloudeko-supervisor runs processes and keeps their logs ([cf6dd25](https://github.com/Cloudeko/cloudeko-supervisor/commit/cf6dd250a429db9dfe43bfc79e3f423448240c67))
+* cloudeko-supervisor starts the services of services.yaml ([72837ea](https://github.com/Cloudeko/cloudeko-supervisor/commit/72837ea63bcbc57cd71626e96c5e1be14de6258e))
+
+
+### Fixes
+
+* a line of a process ends at a newline or a carriage return and newline ([446e668](https://github.com/Cloudeko/cloudeko-supervisor/commit/446e668e38670e503e13e67939d692d4d937c870))
+* a process starts without blocking the event loop ([a798647](https://github.com/Cloudeko/cloudeko-supervisor/commit/a798647d02839a946bdf1ff8ebeac35f191d0314))
+* a program that exits at once starts ([c2739be](https://github.com/Cloudeko/cloudeko-supervisor/commit/c2739beaa249340ba1964c6f08ca7df10022b64a))
+
+
+### Dependencies
+
+* update dependency dev.cloudeko:cloudeko-parent to v0.1.1 ([#2](https://github.com/Cloudeko/cloudeko-supervisor/issues/2)) ([8bc52cd](https://github.com/Cloudeko/cloudeko-supervisor/commit/8bc52cdc3d2a72dfe52f36bbbca3a35ca64918f0))
