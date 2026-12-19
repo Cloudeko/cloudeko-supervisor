@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/Cloudeko/cloudeko-supervisor/compare/v0.1.0...v0.2.0) (2026-12-19)
+
+
+### Features
+
+* a process restarts after it exits, by its restart policy ([6d5c4eb](https://github.com/Cloudeko/cloudeko-supervisor/commit/6d5c4eb2e3be8a9aa7fba9a8a5da92721a582f93))
+
 ## 0.1.0 (2026-12-19)
 
 
