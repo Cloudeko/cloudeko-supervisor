@@ -12,8 +12,6 @@
     ".": {
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
-        "cloudeko-supervisor-api/pom.xml",
-        "cloudeko-supervisor/pom.xml",
         "docs/how-to/call-the-supervisor-from-java.md"
       ]
     }
