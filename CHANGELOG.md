@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/Cloudeko/cloudeko-supervisor/compare/v0.2.0...v0.2.1) (2026-12-24)
+
+
+### Fixes
+
+* the native image uses the settings of cloudeko-parent ([75cd235](https://github.com/Cloudeko/cloudeko-supervisor/commit/75cd235cf5fdb1790f85e5e2a5971687284b2869))
+
 ## [0.2.0](https://github.com/Cloudeko/cloudeko-supervisor/compare/v0.1.0...v0.2.0) (2026-12-19)
 
 
