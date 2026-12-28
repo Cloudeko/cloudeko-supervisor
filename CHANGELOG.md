@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/Cloudeko/cloudeko-supervisor/compare/v0.2.1...v0.2.2) (2026-12-28)
+
+
+### Fixes
+
+* the windows binary builds with graalvm community 25.6 ([2cc8277](https://github.com/Cloudeko/cloudeko-supervisor/commit/2cc827753f89894a730ac161df63746e55ceac28))
+
 ## [0.2.1](https://github.com/Cloudeko/cloudeko-supervisor/compare/v0.2.0...v0.2.1) (2026-12-24)
 
 
